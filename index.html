@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#2d6a4f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Piano Alimentare</title>
+  <link rel="manifest" href="manifest.json" />
+  <style>
+    :root {
+      --bg: #f6f7f4;
+      --card: #ffffff;
+      --primary: #2d6a4f;
+      --primary-light: #e8f3ee;
+      --accent: #e07a5f;
+      --accent-light: #fdf0ec;
+      --text: #1f2933;
+      --muted: #616e7c;
+      --border: #e4e7eb;
+      --radius: 16px;
+      --shadow: 0 2px 10px rgba(0,0,0,0.05);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      padding-bottom: 86px;
+    }
+
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 18px 16px 16px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+
+    .header-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    h1 { font-size: 1.15rem; font-weight: 700; }
+    .kcal-badge {
+      background: rgba(255,255,255,0.18);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+
+    .shift-selector {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: rgba(0,0,0,0.15);
+      padding: 4px;
+      border-radius: 12px;
+    }
+
+    .shift-btn {
+      border: none;
+      background: transparent;
+      color: rgba(255,255,255,0.85);
+      padding: 8px 4px;
+      border-radius: 9px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+
+    .shift-btn span { display: block; font-size: 0.68rem; font-weight: 400; opacity: 0.85; }
+    .shift-btn.active { background: #fff; color: var(--primary); box-shadow: 0 1px 4px rgba(0,0,0,0.15); }
+
+    main { max-width: 540px; margin: 0 auto; padding: 14px; }
+
+    .view { display: none; }
+    .view.active { display: block; }
+
+    /* Progress card */
+    .progress-card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+    }
+
+    .progress-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+
+    .bar-bg {
+      height: 8px;
+      background: var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      background: var(--primary);
+      border-radius: 999px;
+      transition: width 0.3s ease;
+    }
+
+    /* Meal card */
+    .meal-card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 15px;
+      margin-bottom: 12px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+      transition: opacity 0.2s;
+    }
+
+    .meal-card.done { opacity: 0.72; border-color: #b7e4c7; background: #fbfdfb; }
+
+    .meal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .meal-title-wrap { flex: 1; }
+    .meal-time {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--primary);
+      background: var(--primary-light);
+      padding: 2px 8px;
+      border-radius: 6px;
+      margin-bottom: 4px;
+    }
+
+    .meal-title { font-size: 1rem; font-weight: 700; }
+    .meal-kcal { font-size: 0.78rem; color: var(--muted); }
+
+    .check-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 2px solid var(--border);
+      background: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 1rem;
+      color: transparent;
+      flex-shrink: 0;
+      transition: 0.2s;
+    }
+
+    .meal-card.done .check-btn {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    .option-tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+
+    .opt-btn {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .opt-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    .opt-btn.mc-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .meal-body {
+      font-size: 0.88rem;
+      color: var(--text);
+      background: var(--bg);
+      padding: 11px 12px;
+      border-radius: 10px;
+    }
+
+    .meal-body ul { padding-left: 18px; }
+    .meal-body li { margin-bottom: 4px; }
+    .meal-body li:last-child { margin-bottom: 0; }
+    .note-box {
+      margin-top: 8px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      border-top: 1px dashed var(--border);
+      padding-top: 6px;
+    }
+
+    /* Weight view */
+    .weight-form {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .weight-form input {
+      flex: 1;
+      padding: 11px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 1rem;
+      outline: none;
+    }
+
+    .weight-form input:focus { border-color: var(--primary); }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      padding: 11px 16px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+
+    .weight-list { list-style: none; margin-top: 10px; }
+    .weight-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.9rem;
+    }
+    .weight-item:last-child { border-bottom: none; }
+    .del-btn {
+      background: none;
+      border: none;
+      color: #c92a2a;
+      font-size: 0.8rem;
+      cursor: pointer;
+      padding: 4px 8px;
+    }
+
+    .tip-card {
+      background: var(--accent-light);
+      border: 1px solid #f5cfc3;
+      border-radius: var(--radius);
+      padding: 13px 15px;
+      font-size: 0.84rem;
+      color: #5c2a1d;
+      margin-top: 12px;
+    }
+
+    /* Bottom nav */
+    nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: #fff;
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
+      z-index: 20;
+    }
+
+    .nav-btn {
+      background: none;
+      border: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .nav-btn .icon { font-size: 1.25rem; }
+    .nav-btn.active { color: var(--primary); }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="header-top">
+      <h1>Piano Alimentare</h1>
+      <span class="kcal-badge">~2.150–2.200 kcal</span>
+    </div>
+    <div class="shift-selector">
+      <button class="shift-btn active" data-shift="mattina">Mattina<span>9:00 – 17:30</span></button>
+      <button class="shift-btn" data-shift="pomeriggio">Pomeriggio<span>12:30 – 21:00</span></button>
+      <button class="shift-btn" data-shift="sera">Sera<span>16:00 – 24:30</span></button>
+    </div>
+  </header>
+
+  <main>
+    <!-- VISTA OGGI -->
+    <section id="view-oggi" class="view active">
+      <div class="progress-card">
+        <div class="progress-head">
+          <span>Pasti completati oggi</span>
+          <span id="progress-text">0 / 5</span>
+        </div>
+        <div class="bar-bg"><div class="bar-fill" id="progress-bar" style="width:0%"></div></div>
+      </div>
+      <div id="meals-container"></div>
+    </section>
+
+    <!-- VISTA PESO -->
+    <section id="view-peso" class="view">
+      <div class="progress-card">
+        <div class="progress-head">
+          <span>Obiettivo Peso Forma (55–57 kg)</span>
+          <span id="current-weight-label">50,5 kg</span>
+        </div>
+        <div class="bar-bg"><div class="bar-fill" id="weight-bar" style="width:0%"></div></div>
+        <p style="font-size:0.78rem; color:var(--muted); margin-top:8px;">
+          Pesati 1 volta a settimana al mattino a digiuno. Target: +200 / +300 g a settimana.
+        </p>
+        <form class="weight-form" id="weight-form">
+          <input type="number" id="weight-input" step="0.1" min="35" max="120" placeholder="Es. 50.8" required />
+          <button type="submit" class="btn-primary">Salva</button>
+        </form>
+      </div>
+
+      <div class="meal-card">
+        <div class="meal-title" style="margin-bottom:6px;">Storico pesate</div>
+        <ul class="weight-list" id="weight-list"></ul>
+      </div>
+
+      <div class="tip-card">
+        <strong>Regola di aggiustamento:</strong> se dopo 2 settimane il peso resta fermo, aggiungi semplicemente <strong>+10 g di olio EVO</strong> e <strong>+15 g di frutta secca</strong> al giorno (~180 kcal pulite).
+      </div>
+    </section>
+
+    <!-- VISTA REGOLE & MC -->
+    <section id="view-regole" class="view">
+      <div class="meal-card">
+        <div class="meal-title" style="margin-bottom:8px;">🍔 Regole Pasto McDonald's (1–2 volte/sett.)</div>
+        <div class="meal-body">
+          <ul>
+            <li><strong>Quando:</strong> sostituisce Pranzo o Cena nei turni più scomodi.</li>
+            <li><strong>Classica (~660–740 kcal):</strong> 1 McChicken / Crispy McBacon / Double Cheeseburger + Patatine piccole.</li>
+            <li><strong>Gourmet (~650–780 kcal):</strong> 1 My Selection o Big Mac + Insalata mista (1 bustina olio EVO).</li>
+            <li><strong>Mista (~570–600 kcal):</strong> 6 Chicken McNuggets + 1 Cheeseburger (+ 1 frutto o frutta secca).</li>
+          </ul>
+          <div class="note-box">
+            Sempre con <strong>Acqua o Bibita Zero</strong>. Niente dolci a fine pasto: se vuoi un gelato/McFlurry, massimo 1 volta a settimana <em>al posto di uno spuntino</em>.
+          </div>
+        </div>
+      </div>
+
+      <div class="meal-card">
+        <div class="meal-title" style="margin-bottom:8px;">📌 Promemoria Veloci</div>
+        <div class="meal-body">
+          <ul>
+            <li>Tutti i pesi di pasta, riso, carne e pesce sono <strong>a crudo</strong>.</li>
+            <li>Macro target giornalieri: <strong>90–100 g proteine</strong>, 70–75 g grassi, 270–280 g carboidrati.</li>
+            <li>Nei primi giorni, se ti senti troppo piena, tieni la pasta a 80 g e fai un solo spuntino, poi sali a pieno regime dalla seconda settimana.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav>
+    <button class="nav-btn active" data-view="oggi"><span class="icon">🥗</span>Oggi</button>
+    <button class="nav-btn" data-view="peso"><span class="icon">⚖️</span>Peso</button>
+    <button class="nav-btn" data-view="regole"><span class="icon">🍔</span>Regole & Mc</button>
+  </nav>
+
+  <script>
+    const MEALS_DATA = {
+      colazione: {
+        id: 'colazione',
+        title: 'Colazione',
+        kcal: '~460–490 kcal',
+        options: [
+          {
+            label: 'A • Dolce',
+            html: '<ul><li><strong>200 ml</strong> latte intero</li><li><strong>50 g</strong> pane (o 4 fette biscottate)</li><li><strong>50 g</strong> ricotta vaccina + <strong>20 g</strong> marmellata</li><li><strong>10 g</strong> mandorle o noci</li></ul>'
+          },
+          {
+            label: 'B • Yogurt',
+            html: '<ul><li><strong>170 g</strong> yogurt greco intero (5%)</li><li><strong>50 g</strong> fiocchi d’avena o muesli croccante</li><li><strong>15 g</strong> cioccolato fondente (o miele)</li><li><strong>10 g</strong> frutta secca</li></ul>'
+          },
+          {
+            label: 'C • Salata',
+            html: '<ul><li><strong>70 g</strong> pane</li><li><strong>50 g</strong> prosciutto cotto o fesa di tacchino</li><li><strong>30 g</strong> formaggio (emmental, edamer o provola)</li><li><strong>150 ml</strong> latte intero (o cappuccino)</li></ul>'
+          }
+        ]
+      },
+      spuntino1: {
+        id: 'spuntino1',
+        title: 'Spuntino 1',
+        kcal: '~250 kcal',
+        options: [
+          {
+            label: 'A • Frutta & Secca',
+            html: '<ul><li><strong>1 frutto medio</strong> (es. banana 120 g, mela o pera)</li><li><strong>25 g</strong> frutta secca (mandorle, noci, anacardi)</li></ul>'
+          },
+          {
+            label: 'B • Yogurt & Taralli',
+            html: '<ul><li><strong>150 g</strong> yogurt intero (bianco o frutta)</li><li><strong>30 g</strong> taralli o cracker</li></ul>'
+          }
+        ]
+      },
+      pranzo: {
+        id: 'pranzo',
+        title: 'Pranzo',
+        kcal: '~640–680 kcal',
+        options: [
+          {
+            label: 'Casa (Pasta)',
+            html: '<ul><li><strong>90 g</strong> pasta, riso o farro + verdure a piacere</li><li><strong>1 proteina:</strong> 100 g tonno naturale (o 80 g sott’olio) / 100 g macinato magro o pollo / 100 g ricotta + 20 g parmigiano / 80 g salmone affumicato (120 g fresco)</li><li><strong>15 g</strong> olio EVO + <strong>15 g</strong> parmigiano</li></ul>'
+          },
+          {
+            label: 'Piadina',
+            html: '<ul><li><strong>1 piadina grande</strong> (75–80 g)</li><li><strong>100 g</strong> pollo o tacchino + <strong>40 g</strong> formaggio spalmabile o mozzarella</li><li>Verdure + <strong>10 g</strong> olio EVO + <strong>1 frutto</strong></li></ul>'
+          },
+          {
+            label: 'Piatto freddo',
+            html: '<ul><li><strong>90 g</strong> riso, cous cous o pasta fredda</li><li><strong>100 g</strong> tonno, pollo, feta o mozzarella</li><li>Verdure + <strong>15 g</strong> olio EVO</li></ul>'
+          },
+          {
+            label: '🍔 McDonald’s',
+            isMc: true,
+            html: '<ul><li><strong>Classica:</strong> McChicken / Crispy McBacon / Double Cheeseburger + Patatine piccole</li><li><strong>Gourmet:</strong> My Selection o Big Mac + Insalata (1 bustina olio EVO)</li><li><strong>Mista:</strong> 6 McNuggets + 1 Cheeseburger</li></ul><div class="note-box">Acqua o Bibita Zero. Max 1–2 volte/settimana.</div>'
+          }
+        ]
+      },
+      spuntino2: {
+        id: 'spuntino2',
+        title: 'Spuntino 2 (in turno)',
+        kcal: '~250 kcal',
+        options: [
+          {
+            label: 'A • Parmigiano',
+            html: '<ul><li><strong>30 g</strong> parmigiano o grana</li><li><strong>35 g</strong> pane, taralli o cracker</li></ul>'
+          },
+          {
+            label: 'B • Burro arachidi',
+            html: '<ul><li><strong>40 g</strong> pane</li><li><strong>20 g</strong> burro d’arachidi 100% + <strong>1 cucchiaino</strong> di miele</li></ul>'
+          },
+          {
+            label: 'C • Al volo',
+            html: '<ul><li><strong>1 yogurt da bere</strong> intero o proteico (200–250 ml)</li><li><strong>20 g</strong> frutta secca</li></ul>'
+          }
+        ]
+      },
+      cena: {
+        id: 'cena',
+        title: 'Cena',
+        kcal: '~560–600 kcal',
+        options: [
+          {
+            label: 'Completa a casa',
+            html: '<ul><li><strong>Proteina:</strong> 140 g pollo/tacchino/carne magra | 160–180 g pesce bianco/gamberi (130 g salmone) | 2 uova + 40 g crudo/bresaola | 125 g mozzarella + 50 g bresaola/crudo</li><li><strong>Carboidrati:</strong> 80 g pane | 250–300 g patate | 70 g riso/pasta</li><li><strong>Contorno:</strong> verdure + <strong>15 g</strong> olio EVO</li></ul>'
+          },
+          {
+            label: '🍔 McDonald’s',
+            isMc: true,
+            html: '<ul><li><strong>Classica:</strong> McChicken / Crispy McBacon / Double Cheeseburger + Patatine piccole</li><li><strong>Gourmet:</strong> My Selection o Big Mac + Insalata (1 bustina olio EVO)</li><li><strong>Mista:</strong> 6 McNuggets + 1 Cheeseburger</li></ul><div class="note-box">Acqua o Bibita Zero. Max 1–2 volte/settimana.</div>'
+          }
+        ]
+      }
+    };
+
+    const SHIFTS = {
+      mattina: [
+        { id: 'colazione', time: '07:45 • Prima del turno' },
+        { id: 'spuntino1', time: '11:00 • Metà mattina' },
+        { id: 'pranzo', time: '13:30 • Pausa lavoro' },
+        { id: 'spuntino2', time: '16:30 • In turno' },
+        { id: 'cena', time: '19:45 • A casa' }
+      ],
+      pomeriggio: [
+        { id: 'colazione', time: '08:30 • A casa' },
+        { id: 'pranzo', time: '11:30 • Pranzo anticipato' },
+        { id: 'spuntino1', time: '15:30 • In turno' },
+        { id: 'spuntino2', time: '18:30 • Pausa lavoro' },
+        { id: 'cena', time: '21:30 • Al rientro' }
+      ],
+      sera: [
+        { id: 'colazione', time: '09:30 • A casa' },
+        { id: 'pranzo', time: '13:30 • A casa' },
+        { id: 'spuntino1', time: '18:00 • In turno' },
+        { id: 'cena', time: '20:30 • Pausa lavoro' },
+        { id: 'spuntino2', time: '23:00 • Se hai fame' }
+      ]
+    };
+
+    const todayKey = new Date().toISOString().slice(0, 10);
+    let state = JSON.parse(localStorage.getItem('diet_state') || '{}');
+    if (state.date !== todayKey) {
+      state = { date: todayKey, shift: state.shift || 'mattina', done: {}, selectedOpt: state.selectedOpt || {} };
+      saveState();
+    }
+
+    function saveState() {
+      localStorage.setItem('diet_state', JSON.stringify(state));
+    }
+
+    function renderMeals() {
+      const container = document.getElementById('meals-container');
+      container.innerHTML = '';
+      const schedule = SHIFTS[state.shift];
+      let doneCount = 0;
+
+      schedule.forEach(item => {
+        const meal = MEALS_DATA[item.id];
+        const isDone = !!state.done[item.id];
+        if (isDone) doneCount++;
+        const optIdx = state.selectedOpt[item.id] || 0;
+
+        const card = document.createElement('div');
+        card.className = 'meal-card' + (isDone ? ' done' : '');
+
+        const tabsHtml = meal.options.map((opt, idx) => `
+          <button class="opt-btn ${opt.isMc ? 'mc-btn' : ''} ${idx === optIdx ? 'active' : ''}"
+                  data-meal="${item.id}" data-idx="${idx}">${opt.label}</button>
+        `).join('');
+
+        card.innerHTML = `
+          <div class="meal-header">
+            <div class="meal-title-wrap">
+              <span class="meal-time">${item.time}</span>
+              <div class="meal-title">${meal.title}</div>
+              <div class="meal-kcal">${meal.kcal}</div>
+            </div>
+            <button class="check-btn" data-check="${item.id}" aria-label="Segna completato">✓</button>
+          </div>
+          <div class="option-tabs">${tabsHtml}</div>
+          <div class="meal-body">${meal.options[optIdx].html}</div>
+        `;
+        container.appendChild(card);
+      });
+
+      document.getElementById('progress-text').textContent = `${doneCount} / ${schedule.length}`;
+      document.getElementById('progress-bar').style.width = `${(doneCount / schedule.length) * 100}%`;
+
+      document.querySelectorAll('.shift-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.shift === state.shift);
+      });
+    }
+
+    document.addEventListener('click', e => {
+      if (e.target.closest('.shift-btn')) {
+        state.shift = e.target.closest('.shift-btn').dataset.shift;
+        saveState();
+        renderMeals();
+      }
+      if (e.target.dataset.check) {
+        const id = e.target.dataset.check;
+        state.done[id] = !state.done[id];
+        saveState();
+        renderMeals();
+      }
+      if (e.target.dataset.meal) {
+        state.selectedOpt[e.target.dataset.meal] = Number(e.target.dataset.idx);
+        saveState();
+        renderMeals();
+      }
+      if (e.target.closest('.nav-btn')) {
+        const view = e.target.closest('.nav-btn').dataset.view;
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+        document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === `view-${view}`));
+      }
+    });
+
+    // Weight tracking
+    let weights = JSON.parse(localStorage.getItem('diet_weights') || 'null');
+    if (!weights) {
+      weights = [{ date: todayKey, val: 50.5 }];
+      localStorage.setItem('diet_weights', JSON.stringify(weights));
+    }
+
+    function renderWeights() {
+      const list = document.getElementById('weight-list');
+      list.innerHTML = '';
+      const latest = weights.length ? weights[0].val : 50.5;
+      document.getElementById('current-weight-label').textContent = `${latest.toFixed(1).replace('.', ',')} kg`;
+      const pct = Math.max(0, Math.min(100, ((latest - 50.5) / (56 - 50.5)) * 100));
+      document.getElementById('weight-bar').style.width = `${pct}%`;
+
+      weights.forEach((w, i) => {
+        const li = document.createElement('li');
+        li.className = 'weight-item';
+        const d = new Date(w.date).toLocaleDateString('it-IT', { day: '2-digit', month: 'short' });
+        li.innerHTML = `
+          <span><strong>${w.val.toFixed(1).replace('.', ',')} kg</strong> <span style="color:var(--muted); font-size:0.8rem;">• ${d}</span></span>
+          <button class="del-btn" onclick="deleteWeight(${i})">Elimina</button>
+        `;
+        list.appendChild(li);
+      });
+    }
+
+    window.deleteWeight = function(idx) {
+      weights.splice(idx, 1);
+      localStorage.setItem('diet_weights', JSON.stringify(weights));
+      renderWeights();
+    };
+
+    document.getElementById('weight-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const val = parseFloat(document.getElementById('weight-input').value);
+      if (!isNaN(val)) {
+        weights.unshift({ date: new Date().toISOString().slice(0, 10), val });
+        localStorage.setItem('diet_weights', JSON.stringify(weights));
+        document.getElementById('weight-input').value = '';
+        renderWeights();
+      }
+    });
+
+    renderMeals();
+    renderWeights();
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+  </script>
+</body>
+</html>
