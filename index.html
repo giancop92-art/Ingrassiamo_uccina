@@ -3,515 +3,655 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#1b4332" />
+  <meta name="theme-color" content="#0f766e" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>La Mangiatoia • Nutrizione su misura</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="style.css" />
-  <!-- Animazioni: GSAP + canvas-confetti -->
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
 </head>
 <body>
 
-  <!-- 1. SCHERMATA AUTH -->
-  <div id="auth-screen" class="auth-wrapper">
-    <div class="auth-card">
-      <div class="brand-logo">🥗</div>
-      <h2 id="auth-title">La Mangiatoia</h2>
-      <p class="sub">Il tuo piano alimentare costruito sui tuoi ritmi reali</p>
-      <div id="auth-error" class="error-msg"></div>
+  <!-- TOAST FEEDBACK -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-      <form id="auth-form">
+  <!-- 1. SCHERMATA AUTH -->
+  <section id="auth-screen" class="screen-center">
+    <div class="auth-card">
+      <div class="brand-badge">🥗</div>
+      <h1>La Mangiatoia</h1>
+      <p class="subtitle">Il tuo piano alimentare calibrato sui tuoi impegni reali.</p>
+      <div id="auth-error" class="inline-alert hidden"></div>
+
+      <form id="auth-form" class="stack-md">
         <div class="field">
-          <label>Email</label>
-          <input type="email" id="auth-email" required placeholder="nome@email.com" />
+          <label for="auth-email">Email</label>
+          <input type="email" id="auth-email" class="input" required placeholder="nome@email.com" />
         </div>
         <div class="field">
-          <label>Password</label>
-          <input type="password" id="auth-password" required minlength="6" placeholder="Minimo 6 caratteri" />
+          <label for="auth-password">Password</label>
+          <input type="password" id="auth-password" class="input" required minlength="6" placeholder="Minimo 6 caratteri" />
         </div>
-        <button type="submit" class="btn-primary full" id="auth-submit-btn">Accedi</button>
+        <button type="submit" id="btn-auth-submit" class="btn btn-primary btn-full">Accedi</button>
       </form>
 
       <div class="divider"><span>oppure</span></div>
-      <button type="button" class="btn-google" id="google-btn">Continua con Google</button>
+      <button type="button" id="btn-google" class="btn btn-outline btn-full">Continua con Google</button>
 
-      <div class="auth-switch">
+      <p class="auth-switch">
         <span id="auth-switch-text">Non hai un account?</span>
-        <button type="button" id="auth-toggle-btn">Registrati</button>
-      </div>
+        <button type="button" id="btn-auth-toggle" class="link-btn">Registrati</button>
+      </p>
     </div>
-  </div>
+  </section>
 
-  <!-- 2. WIZARD INTELLIGENTE (5 STEP — US-03) -->
-  <div id="wizard-screen" class="auth-wrapper hidden">
-    <div class="auth-card wizard-card">
-      <div class="wizard-top">
-        <span class="wizard-badge" id="wizard-step-label">Step 1 di 5</span>
-        <span class="wizard-pct" id="wizard-pct">20%</span>
+  <!-- 2. WIZARD GUIDATO (5 STEP) -->
+  <section id="wizard-screen" class="screen-center hidden">
+    <div class="wizard-card">
+      <div class="wizard-header">
+        <div class="wizard-meta">
+          <span id="wizard-step-label" class="badge-soft">Step 1 di 5</span>
+          <span id="wizard-pct" class="wizard-pct">20%</span>
+        </div>
+        <div class="progress-track">
+          <div id="wizard-progress-bar" class="progress-fill" style="width:20%"></div>
+        </div>
+        <div id="wizard-illustration" class="wizard-svg" aria-hidden="true"></div>
+        <h2 id="wizard-title">Conosciamoci</h2>
+        <p id="wizard-subtitle" class="subtitle">Partiamo dai tuoi dati fisici per stimare il tuo metabolismo basale.</p>
       </div>
-      <div class="bar-bg wizard-progress"><div class="bar-fill" id="wizard-bar" style="width:20%"></div></div>
-
-      <div class="wizard-visual" id="wizard-svg" aria-hidden="true"></div>
-      <h2 id="wizard-title" style="text-align:left; margin-top:8px;">Conosciamoci</h2>
-      <p class="sub" id="wizard-sub" style="text-align:left; margin-bottom:14px;">Partiamo dalle basi per stimare il tuo metabolismo.</p>
 
       <form id="wizard-form">
-        <!-- STEP 1: Dati fisici con Slider + Regolazione fine -->
-        <div class="wizard-step active" data-step="1">
-          <div class="field anim-item">
-            <label for="w-name">Come ti chiami?</label>
-            <input type="text" id="w-name" required maxlength="60" placeholder="Il tuo nome" />
+        <!-- STEP 1: Dati Fisici -->
+        <div class="wizard-step" data-step="1">
+          <div class="field">
+            <label for="wiz-name">Come ti chiami?</label>
+            <input type="text" id="wiz-name" class="input" required maxlength="60" placeholder="Il tuo nome" />
           </div>
 
-          <div class="field anim-item">
+          <div class="field">
             <label>Sesso biologico</label>
-            <div class="segmented two-col" id="sex-seg">
+            <div id="wiz-sex-group" class="seg-group two-col">
               <button type="button" class="seg-btn active" data-sex="F">Donna</button>
               <button type="button" class="seg-btn" data-sex="M">Uomo</button>
             </div>
-            <input type="hidden" id="w-sex" value="F" />
+            <input type="hidden" id="wiz-sex" value="F" />
           </div>
 
-          <div class="slider-field anim-item">
-            <div class="slider-head">
-              <label for="w-age">Età</label>
-              <span class="slider-val"><strong id="val-age">30</strong> anni</span>
+          <div class="slider-group">
+            <div class="slider-top">
+              <label for="wiz-age">Età</label>
+              <span class="slider-readout"><strong id="wiz-age-val">32</strong> anni</span>
             </div>
-            <div class="slider-row">
-              <button type="button" class="step-btn" data-slider="w-age" data-delta="-1" aria-label="Diminuisci età">−</button>
-              <input type="range" id="w-age" min="16" max="85" step="1" value="30" />
-              <button type="button" class="step-btn" data-slider="w-age" data-delta="1" aria-label="Aumenta età">+</button>
-            </div>
-          </div>
-
-          <div class="slider-field anim-item">
-            <div class="slider-head">
-              <label for="w-height">Altezza</label>
-              <span class="slider-val"><strong id="val-height">170</strong> cm</span>
-            </div>
-            <div class="slider-row">
-              <button type="button" class="step-btn" data-slider="w-height" data-delta="-1" aria-label="Diminuisci altezza">−</button>
-              <input type="range" id="w-height" min="140" max="215" step="1" value="170" />
-              <button type="button" class="step-btn" data-slider="w-height" data-delta="1" aria-label="Aumenta altezza">+</button>
+            <div class="slider-controls">
+              <button type="button" class="step-adj-btn" data-target="wiz-age" data-delta="-1" aria-label="Diminuisci età">−</button>
+              <input type="range" id="wiz-age" min="16" max="85" step="1" value="32" />
+              <button type="button" class="step-adj-btn" data-target="wiz-age" data-delta="1" aria-label="Aumenta età">+</button>
             </div>
           </div>
 
-          <div class="slider-field anim-item">
-            <div class="slider-head">
-              <label for="w-weight">Peso attuale</label>
-              <span class="slider-val"><strong id="val-weight">65,0</strong> kg</span>
+          <div class="slider-group">
+            <div class="slider-top">
+              <label for="wiz-height">Altezza</label>
+              <span class="slider-readout"><strong id="wiz-height-val">168</strong> cm</span>
             </div>
-            <div class="slider-row">
-              <button type="button" class="step-btn" data-slider="w-weight" data-delta="-0.5" aria-label="Diminuisci peso">−</button>
-              <input type="range" id="w-weight" min="40" max="160" step="0.5" value="65" />
-              <button type="button" class="step-btn" data-slider="w-weight" data-delta="0.5" aria-label="Aumenta peso">+</button>
+            <div class="slider-controls">
+              <button type="button" class="step-adj-btn" data-target="wiz-height" data-delta="-1" aria-label="Diminuisci altezza">−</button>
+              <input type="range" id="wiz-height" min="140" max="215" step="1" value="168" />
+              <button type="button" class="step-adj-btn" data-target="wiz-height" data-delta="1" aria-label="Aumenta altezza">+</button>
+            </div>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-top">
+              <label for="wiz-weight">Peso attuale</label>
+              <span class="slider-readout"><strong id="wiz-weight-val">68.0</strong> kg</span>
+            </div>
+            <div class="slider-controls">
+              <button type="button" class="step-adj-btn" data-target="wiz-weight" data-delta="-0.5" aria-label="Diminuisci peso">−</button>
+              <input type="range" id="wiz-weight" min="40" max="160" step="0.5" value="68" />
+              <button type="button" class="step-adj-btn" data-target="wiz-weight" data-delta="0.5" aria-label="Aumenta peso">+</button>
             </div>
           </div>
         </div>
 
-        <!-- STEP 2: Stile di vita -->
-        <div class="wizard-step" data-step="2">
+        <!-- STEP 2: Stile di Vita -->
+        <div class="wizard-step hidden" data-step="2">
           <div class="field">
             <label>Come passi la maggior parte della giornata lavorativa?</label>
-            <div class="radio-cards" id="work-cards">
-              <label class="radio-card anim-item">
-                <input type="radio" name="w-work" value="sedentario" />
+            <div class="radio-cards">
+              <label class="radio-card">
+                <input type="radio" name="wiz-work" value="sedentario" />
                 <div><strong>Sedentario</strong><span>Ufficio, PC, studio, guida</span></div>
               </label>
-              <label class="radio-card anim-item">
-                <input type="radio" name="w-work" value="misto" checked />
+              <label class="radio-card selected">
+                <input type="radio" name="wiz-work" value="misto" checked />
                 <div><strong>Misto / Moderato</strong><span>Alterno scrivania e spostamenti a piedi</span></div>
               </label>
-              <label class="radio-card anim-item">
-                <input type="radio" name="w-work" value="attivo" />
+              <label class="radio-card">
+                <input type="radio" name="wiz-work" value="attivo" />
                 <div><strong>In piedi / Dinamico</strong><span>Ristorazione, negozio, corsia, sempre in movimento</span></div>
               </label>
-              <label class="radio-card anim-item">
-                <input type="radio" name="w-work" value="pesante" />
+              <label class="radio-card">
+                <input type="radio" name="wiz-work" value="pesante" />
                 <div><strong>Fisico / Pesante</strong><span>Magazzino, cantiere, lavoro manuale intenso</span></div>
               </label>
             </div>
           </div>
-          <div class="field anim-item">
-            <label for="w-training">Quante volte ti alleni a settimana?</label>
-            <select id="w-training">
+
+          <div class="field">
+            <label for="wiz-training">Quante volte ti alleni a settimana?</label>
+            <select id="wiz-training" class="input">
               <option value="0">0 — Non mi alleno al momento</option>
-              <option value="2">1–2 volte a settimana</option>
+              <option value="2" selected>1–2 volte a settimana</option>
               <option value="4">3–4 volte a settimana</option>
               <option value="6">5+ volte a settimana</option>
             </select>
           </div>
         </div>
 
-        <!-- STEP 3: Abitudini attuali & Pasti -->
-        <div class="wizard-step" data-step="3">
+        <!-- STEP 3: Abitudini & Pasti -->
+        <div class="wizard-step hidden" data-step="3">
           <div class="field">
-            <label>Quali sono oggi i tuoi punti critici? (seleziona uno o più)</label>
-            <div class="chip-grid" id="habits-chips">
-              <button type="button" class="chip anim-item" data-habit="salto_pasti">⏭️ Salto spesso i pasti</button>
-              <button type="button" class="chip anim-item" data-habit="zuccheri">🍪 Troppi zuccheri / snack</button>
-              <button type="button" class="chip anim-item" data-habit="fastfood">🍔 Mangio spesso fuori / fast food</button>
-              <button type="button" class="chip anim-item" data-habit="fame_sera">🌙 Fame nervosa la sera</button>
-              <button type="button" class="chip anim-item" data-habit="poca_acqua">💧 Bevo poca acqua</button>
-              <button type="button" class="chip anim-item" data-habit="poche_proteine">🍗 Poche proteine nei pasti</button>
+            <label>Quali sono oggi i tuoi punti critici? (uno o più)</label>
+            <div id="wiz-habits" class="chips-grid">
+              <button type="button" class="chip" data-habit="skip_meals">⏭️ Salto spesso i pasti</button>
+              <button type="button" class="chip" data-habit="sweets">🍪 Troppi dolci / snack</button>
+              <button type="button" class="chip" data-habit="fastfood">🍔 Mangio spesso fuori / fast food</button>
+              <button type="button" class="chip" data-habit="evening_hunger">🌙 Fame nervosa la sera</button>
+              <button type="button" class="chip" data-habit="low_water">💧 Bevo poca acqua</button>
+              <button type="button" class="chip" data-habit="low_protein">🍗 Poche proteine nei pasti</button>
             </div>
           </div>
-          <div class="field anim-item" style="margin-top:14px;">
+
+          <div class="field">
             <label>Quanti pasti riesci a fare comodamente al giorno?</label>
-            <div class="segmented" id="meals-count-seg">
-              <button type="button" class="seg-btn" data-meals="3">3 pasti<span>Col • Pra • Cen</span></button>
-              <button type="button" class="seg-btn" data-meals="4">4 pasti<span>+ 1 spuntino</span></button>
-              <button type="button" class="seg-btn active" data-meals="5">5 pasti<span>+ 2 spuntini</span></button>
+            <div id="wiz-meals-count" class="seg-group three-col">
+              <button type="button" class="seg-btn" data-meals="3">3 pasti</button>
+              <button type="button" class="seg-btn" data-meals="4">4 pasti</button>
+              <button type="button" class="seg-btn active" data-meals="5">5 pasti</button>
             </div>
           </div>
         </div>
 
-        <!-- STEP 4: Obiettivo guidato + Validazione salutistica -->
-        <div class="wizard-step" data-step="4">
-          <div class="suggestion-box anim-item" id="goal-suggestion-box"></div>
-          <div class="health-alert hidden" id="bmi-health-alert"></div>
+        <!-- STEP 4: Obiettivo Guidato -->
+        <div class="wizard-step hidden" data-step="4">
+          <div id="goal-suggestion-box" class="suggestion-banner"></div>
+          <div id="bmi-health-disclaimer" class="health-banner hidden"></div>
 
           <div class="field">
             <label>Scegli il tuo obiettivo</label>
-            <div class="radio-cards" id="goal-cards">
-              <label class="radio-card anim-item" data-goal-card="bulk">
-                <input type="radio" name="w-goal" value="bulk" />
-                <div><strong>Prendere peso / Massa</strong><span>Surplus graduale (+12% kcal)</span></div>
+            <div id="wiz-goal-group" class="radio-cards">
+              <label class="radio-card" data-goal-card="bulk">
+                <input type="radio" name="wiz-goal" value="bulk" />
+                <div>
+                  <div class="card-title-row"><strong>Aumento peso</strong><span class="rec-badge hidden">Consigliato</span></div>
+                  <span>Surplus graduale (+12% kcal)</span>
+                </div>
               </label>
-              <label class="radio-card anim-item" data-goal-card="maintain">
-                <input type="radio" name="w-goal" value="maintain" />
-                <div><strong>Mantenimento & Energia</strong><span>Regolarizzare i pasti senza cambiare peso</span></div>
+              <label class="radio-card" data-goal-card="maintain">
+                <input type="radio" name="wiz-goal" value="maintain" />
+                <div>
+                  <div class="card-title-row"><strong>Mantenimento</strong><span class="rec-badge hidden">Consigliato</span></div>
+                  <span>Regolarizzare orari ed energia</span>
+                </div>
               </label>
-              <label class="radio-card anim-item" data-goal-card="recomp">
-                <input type="radio" name="w-goal" value="recomp" />
-                <div><strong>Ricomposizione corporea</strong><span>Leggero deficit (-5%) e proteine alte</span></div>
+              <label class="radio-card" data-goal-card="recomp">
+                <input type="radio" name="wiz-goal" value="recomp" />
+                <div>
+                  <div class="card-title-row"><strong>Ricomposizione</strong><span class="rec-badge hidden">Consigliato</span></div>
+                  <span>Leggero deficit (-8%) e proteine alte</span>
+                </div>
               </label>
-              <label class="radio-card anim-item" data-goal-card="cut">
-                <input type="radio" name="w-goal" value="cut" />
-                <div><strong>Dimagrire gradualmente</strong><span>Deficit sostenibile (-15% kcal)</span></div>
+              <label class="radio-card" data-goal-card="cut">
+                <input type="radio" name="wiz-goal" value="cut" />
+                <div>
+                  <div class="card-title-row"><strong>Dimagrimento</strong><span class="rec-badge hidden">Consigliato</span></div>
+                  <span>Deficit sostenibile (-18% kcal)</span>
+                </div>
               </label>
             </div>
           </div>
 
-          <div class="field anim-item">
-            <label for="w-target">Peso obiettivo (kg)</label>
-            <div class="target-stepper">
-              <button type="button" class="step-btn" id="target-minus" aria-label="Riduci peso obiettivo">−</button>
-              <input type="number" id="w-target" step="0.5" min="25" max="300" required />
-              <button type="button" class="step-btn" id="target-plus" aria-label="Aumenta peso obiettivo">+</button>
+          <div class="field">
+            <label for="wiz-target-weight">Peso obiettivo (kg)</label>
+            <input type="number" id="wiz-target-weight" class="input" step="0.5" min="25" max="300" required />
+            <div id="target-validation-box" class="inline-alert hidden"></div>
+          </div>
+        </div>
+
+        <!-- STEP 5: Orari e Turni -->
+        <div class="wizard-step hidden" data-step="5">
+          <div class="field">
+            <label>Come è organizzata la tua settimana?</label>
+            <div class="radio-cards">
+              <label class="radio-card selected">
+                <input type="radio" name="wiz-schedule" value="fixed" checked />
+                <div><strong>Orario fisso / Standard</strong><span>Colazione al mattino, pranzo alle 13:00, cena alle 20:00</span></div>
+              </label>
+              <label class="radio-card">
+                <input type="radio" name="wiz-schedule" value="smart" />
+                <div><strong>Smart Working / Flessibile</strong><span>Ritmi leggermente più rilassati da casa</span></div>
+              </label>
+              <label class="radio-card">
+                <input type="radio" name="wiz-schedule" value="shifts" />
+                <div><strong>Turni a rotazione + Riposo</strong><span>Mattina, Pomeriggio, Sera e Giorno libero</span></div>
+              </label>
             </div>
           </div>
 
-          <div class="inline-warn hidden" id="goal-coherence-warn"></div>
-        </div>
-
-        <!-- STEP 5: Orari e Turni (senza checkbox Fast Food) -->
-        <div class="wizard-step" data-step="5">
-          <div class="field anim-item">
-            <label for="w-schedule">Come è organizzata la tua settimana?</label>
-            <select id="w-schedule">
-              <option value="fixed">Orario fisso / Giornata standard</option>
-              <option value="smart">Smart Working / Orari flessibili</option>
-              <option value="shifts">Turni a rotazione (Mattina / Pomeriggio / Sera)</option>
-            </select>
-          </div>
-          <div id="custom-shifts-box" class="hidden anim-item" style="background:var(--bg); padding:12px; border-radius:12px; margin-bottom:12px;">
-            <p style="font-size:0.78rem; color:var(--muted); margin-bottom:8px;">Personalizza le etichette dei tuoi 3 turni:</p>
-            <div class="field"><label>Turno 1 (Mattina)</label><input type="text" id="w-shift-m" value="9:00 – 17:30" /></div>
-            <div class="field"><label>Turno 2 (Pomeriggio)</label><input type="text" id="w-shift-p" value="12:30 – 21:00" /></div>
-            <div class="field" style="margin-bottom:0;"><label>Turno 3 (Sera)</label><input type="text" id="w-shift-s" value="16:00 – 24:30" /></div>
-          </div>
-          <div class="info-pill-box anim-item">
-            💡 Potrai sempre cambiare turni, numero di pasti o attivare l'opzione <strong>Pasto fuori</strong> dalla scheda <strong>Profilo</strong>.
+          <div id="custom-shifts-box" class="sub-panel hidden stack-sm">
+            <p class="muted-label">Personalizza le etichette dei tuoi 3 turni lavorativi:</p>
+            <div class="field">
+              <label for="shift-label-mattina">Turno Mattina</label>
+              <input type="text" id="shift-label-mattina" class="input" value="Mattina (06:00–14:00)" />
+            </div>
+            <div class="field">
+              <label for="shift-label-pomeriggio">Turno Pomeriggio</label>
+              <input type="text" id="shift-label-pomeriggio" class="input" value="Pomeriggio (14:00–22:00)" />
+            </div>
+            <div class="field">
+              <label for="shift-label-sera">Turno Sera</label>
+              <input type="text" id="shift-label-sera" class="input" value="Sera (16:00–24:00)" />
+            </div>
           </div>
         </div>
 
-        <div class="btn-row">
-          <button type="button" class="btn-secondary hidden" id="w-prev">Indietro</button>
-          <button type="button" class="btn-primary" id="w-next">Continua</button>
-          <button type="submit" class="btn-primary hidden" id="w-save">Crea il mio Piano ✨</button>
+        <div class="wizard-footer">
+          <button type="button" id="btn-wiz-prev" class="btn btn-outline hidden">Indietro</button>
+          <button type="button" id="btn-wiz-next" class="btn btn-primary btn-full">Continua</button>
         </div>
       </form>
     </div>
-  </div>
+  </section>
 
-  <!-- 2B. SCHERMATA CALCOLO & REVEAL ANIMATO -->
-  <div id="reveal-screen" class="auth-wrapper hidden">
-    <div class="auth-card reveal-card">
-      <div id="reveal-loading">
-        <div class="loader-ring"></div>
-        <h2 style="margin-top:14px;">Analisi in corso...</h2>
-        <p class="sub" id="reveal-loading-text">Calcolo metabolismo basale e fabbisogno...</p>
+  <!-- 3. REVEAL PIANO -->
+  <section id="reveal-screen" class="screen-center hidden">
+    <div class="reveal-card">
+      <div id="reveal-loading" class="reveal-loading">
+        <div class="spinner"></div>
+        <h2>Calcolo del tuo ciclo...</h2>
+        <p class="subtitle">Stiamo calibrando porzioni, macro e orari sul tuo profilo.</p>
       </div>
 
-      <div id="reveal-result" class="hidden">
-        <div class="brand-logo">🎉</div>
-        <h2 id="reveal-title">Il tuo piano è pronto!</h2>
-        <p class="sub" id="reveal-sub">Ecco il profilo energetico calibrato sui tuoi ritmi.</p>
+      <div id="reveal-content" class="hidden">
+        <div class="brand-badge">🎉</div>
+        <h2 id="reveal-greeting">Piano pronto!</h2>
+        <p id="reveal-summary" class="reveal-sub"></p>
 
-        <div class="reveal-hero">
-          <div class="reveal-hero-val" id="rev-kcal">0</div>
-          <div class="reveal-hero-lbl">kcal giornaliere target</div>
+        <div class="metrics-trio">
+          <div class="metric-box">
+            <span class="metric-label">BMI</span>
+            <span id="rev-bmi" class="metric-val">--</span>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">TDEE</span>
+            <span id="rev-tdee" class="metric-val">--</span>
+          </div>
+          <div class="metric-box highlight">
+            <span class="metric-label">Target</span>
+            <span id="rev-kcal" class="metric-val">--</span>
+          </div>
         </div>
 
-        <div class="stats-grid" style="margin-bottom:18px;">
-          <div class="stat-box"><div class="stat-val" id="rev-bmi">0.0</div><div class="stat-lbl">BMI</div></div>
-          <div class="stat-box"><div class="stat-val" id="rev-tdee">0</div><div class="stat-lbl">TDEE</div></div>
-          <div class="stat-box"><div class="stat-val" id="rev-prot">0 g</div><div class="stat-lbl">Proteine</div></div>
+        <div class="macro-bar-card">
+          <div class="macro-pills">
+            <span id="rev-pro" class="macro-pill pro">--</span>
+            <span id="rev-carb" class="macro-pill carb">--</span>
+            <span id="rev-fat" class="macro-pill fat">--</span>
+          </div>
         </div>
 
-        <button type="button" class="btn-primary full" id="reveal-start-btn">Inizia il mio percorso 🚀</button>
+        <button type="button" id="btn-start-app" class="btn btn-primary btn-full">Apri il mio piano</button>
       </div>
     </div>
-  </div>
+  </section>
 
-  <!-- 3. MENU LATERALE (DRAWER) -->
+  <!-- 4. DRAWER LATERALE -->
   <div id="drawer-overlay" class="drawer-overlay hidden"></div>
-  <aside id="side-drawer" class="side-drawer">
-    <div class="drawer-header">
-      <div class="drawer-avatar" id="drawer-avatar">👤</div>
-      <div>
-        <div class="drawer-name" id="drawer-name">Utente</div>
-        <div class="drawer-email" id="drawer-email">email@esempio.com</div>
+  <aside id="nav-drawer" class="nav-drawer" aria-label="Menu principale">
+    <div>
+      <div class="drawer-header">
+        <div>
+          <strong id="drawer-user-name">Utente</strong>
+          <span id="drawer-user-email" class="drawer-email"></span>
+        </div>
+        <button type="button" id="btn-close-drawer" class="icon-btn" aria-label="Chiudi menu">✕</button>
       </div>
+
+      <nav class="drawer-nav">
+        <button type="button" class="drawer-item active" data-nav="oggi">🥗 Diario di Oggi</button>
+        <button type="button" class="drawer-item" data-nav="calendario">📅 Calendario & Ciclo</button>
+        <button type="button" class="drawer-item" data-nav="peso">⚖️ Peso & Check-in</button>
+        <button type="button" class="drawer-item" data-nav="profilo">📊 Profilo Energetico</button>
+        <button type="button" class="drawer-item" data-nav="regole">💡 Strategie & Pillole</button>
+      </nav>
     </div>
-    <div class="drawer-links">
-      <button class="drawer-item" data-drawer-view="oggi">🥗 Diario & Piano</button>
-      <button class="drawer-item" data-drawer-view="peso">⚖️ Diario Peso</button>
-      <button class="drawer-item" data-drawer-view="profilo">📊 Profilo Energetico</button>
-      <button class="drawer-item" data-drawer-view="regole">💡 Strategie & Guide</button>
-      <hr class="drawer-sep" />
-      <button class="drawer-item" id="drawer-recalc">⚙️ Ricalcola Piano / Wizard</button>
-      <button class="drawer-item danger" id="drawer-logout">🚪 Esci dall'account</button>
+
+    <div class="drawer-footer">
+      <button type="button" id="btn-recalc-wizard" class="btn btn-outline btn-full btn-sm">⚙️ Ricalcola Piano / Wizard</button>
+      <button type="button" id="btn-logout" class="btn btn-danger-soft btn-full btn-sm">Esci dall'account</button>
+      <div class="version-tag">La Mangiatoia • v0.5</div>
     </div>
-    <div class="drawer-footer">La Mangiatoia • v0.4</div>
   </aside>
 
-  <!-- 3B. BOTTOM SHEET RIUTILIZZABILE (US-07 & US-08) -->
+  <!-- 5. BOTTOM SHEET EDUCATIVO (US-07 & US-08) -->
   <div id="sheet-overlay" class="sheet-overlay hidden"></div>
-  <div id="bottom-sheet" class="bottom-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+  <section id="edu-bottom-sheet" class="bottom-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
     <div class="sheet-handle"></div>
-    <div class="sheet-head">
+    <div class="sheet-header">
       <div>
-        <div class="sheet-kicker" id="sheet-kicker"></div>
-        <h3 id="sheet-title">Titolo</h3>
+        <span id="sheet-badge" class="badge-soft">Approfondimento</span>
+        <h3 id="sheet-title" class="sheet-title">Titolo</h3>
       </div>
-      <button type="button" class="sheet-close" id="sheet-close-btn" aria-label="Chiudi">✕</button>
+      <button type="button" id="btn-close-sheet" class="icon-btn" aria-label="Chiudi scheda">✕</button>
     </div>
-    <div class="sheet-body" id="sheet-body"></div>
-    <div class="sheet-footer" id="sheet-footer">
-      <button type="button" class="btn-primary full" id="sheet-ok-btn">Ho capito</button>
+    <div id="sheet-body" class="stack-md"></div>
+    <div class="sheet-footer">
+      <button type="button" id="btn-sheet-done" class="btn btn-primary btn-full">Ho capito</button>
     </div>
-  </div>
+  </section>
 
-  <!-- 4. APP PRINCIPALE -->
-  <div id="app-shell" class="hidden">
-    <header>
-      <div class="header-top">
-        <div class="header-left">
-          <button class="icon-btn" id="menu-btn" aria-label="Apri menu">☰</button>
-          <div>
-            <h1 id="app-greeting">Ciao</h1>
-            <div class="header-sub" id="header-sub">Piano giornaliero</div>
-          </div>
-        </div>
-        <div class="header-badges">
-          <span class="streak-badge" id="streak-badge" title="Giorni consecutivi">🔥 0</span>
-          <span class="kcal-badge" id="header-kcal">-- kcal</span>
+  <!-- 6. APP SHELL -->
+  <div id="app-shell" class="app-shell hidden">
+    <header class="app-header">
+      <div class="header-left">
+        <button type="button" id="btn-open-drawer" class="icon-btn" aria-label="Apri menu">☰</button>
+        <div>
+          <div class="header-title">La Mangiatoia</div>
+          <span id="header-subtitle" class="header-sub">Ciclo 1 • Sett. 1/4</span>
         </div>
       </div>
-      <div class="shift-selector hidden" id="shift-selector">
-        <button class="shift-btn active" data-shift="mattina">Mattina<span id="lbl-shift-m">9:00 – 17:30</span></button>
-        <button class="shift-btn" data-shift="pomeriggio">Pomeriggio<span id="lbl-shift-p">12:30 – 21:00</span></button>
-        <button class="shift-btn" data-shift="sera">Sera<span id="lbl-shift-s">16:00 – 24:30</span></button>
-      </div>
+      <div id="streak-badge" class="streak-badge" title="Giorni consecutivi attivi">🔥 0g</div>
     </header>
 
-    <main>
-      <!-- OGGI / DIARIO -->
-      <section id="view-oggi" class="view active">
+    <main class="app-main">
+      <!-- VISTA OGGI -->
+      <section id="view-oggi" class="stack-md">
+        <!-- Banner Turno Oltre Mezzanotte (00:00 - 03:00) -->
+        <div id="midnight-shift-banner" class="midnight-banner hidden">
+          <div class="midnight-text">
+            <strong>🌙 Turno serale oltre mezzanotte?</strong>
+            <span>Se stai ancora chiudendo la giornata di ieri, puoi completarla prima di passare a oggi.</span>
+          </div>
+          <div class="midnight-actions">
+            <button type="button" id="btn-midnight-yesterday" class="btn btn-primary btn-xs">Vai a Ieri</button>
+            <button type="button" id="btn-midnight-dismiss" class="btn btn-outline btn-xs">Resta su Oggi</button>
+          </div>
+        </div>
+
+        <!-- Barra Data -->
         <div class="date-bar">
-          <button class="date-nav-btn" id="date-prev" aria-label="Giorno precedente">◀</button>
+          <button type="button" id="btn-prev-day" class="icon-btn" aria-label="Giorno precedente">◀</button>
           <div class="date-center">
-            <span id="date-label">Oggi</span>
-            <button class="today-pill hidden" id="date-today-btn">Torna a oggi</button>
+            <strong id="current-date-label">Oggi</strong>
+            <button type="button" id="btn-today" class="today-pill hidden">Torna a oggi</button>
           </div>
-          <button class="date-nav-btn" id="date-next" aria-label="Giorno successivo">▶</button>
+          <button type="button" id="btn-next-day" class="icon-btn" aria-label="Giorno successivo">▶</button>
         </div>
 
+        <!-- Selettore Tipo Giornata / Turno / Riposo -->
+        <div class="shift-bar">
+          <span class="shift-bar-label">Giornata:</span>
+          <div id="day-type-pills" class="shift-pills"></div>
+        </div>
+
+        <!-- Card Aderenza -->
         <div class="card">
-          <div class="progress-head">
-            <span>Aderenza reale</span>
-            <span id="progress-text">0%</span>
+          <div class="adherence-top">
+            <div>
+              <span class="muted-label">Aderenza reale</span>
+              <span id="adherence-pct" class="adherence-big">0%</span>
+            </div>
+            <span id="adherence-detail" class="badge-soft">0 / 5 pasti registrati</span>
           </div>
-          <div class="bar-bg"><div class="bar-fill" id="progress-bar" style="width:0%"></div></div>
-          <div class="adherence-meta" id="adherence-detail">0 / 5 pasti registrati</div>
+          <div class="progress-track">
+            <div id="adherence-bar" class="progress-fill" style="width:0%"></div>
+          </div>
         </div>
 
-        <div class="card tracker-card">
-          <div class="tracker-row">
-            <div class="tracker-info" style="flex:1;">
-              <div class="tracker-title">💧 Idratazione <span class="water-num" id="water-count">0 / 8</span></div>
-              <div class="water-bar-bg"><div class="water-bar-fill" id="water-bar" style="width:0%"></div></div>
+        <!-- Lista Pasti -->
+        <div id="meals-container" class="stack-md"></div>
+
+        <!-- Tracker Acqua & Energia -->
+        <div class="card">
+          <div class="tracker-block">
+            <div class="tracker-header">
+              <strong>💧 Idratazione</strong>
+              <span id="water-label" class="muted-label">0 / 8 bicchieri</span>
             </div>
             <div class="water-controls">
-              <button class="round-btn" id="water-minus" aria-label="Rimuovi bicchiere">−</button>
-              <button class="round-btn primary" id="water-plus" aria-label="Aggiungi bicchiere">+</button>
+              <button type="button" id="btn-water-minus" class="round-btn" aria-label="Rimuovi bicchiere">−</button>
+              <div class="water-track">
+                <div id="water-bar" class="water-fill" style="width:0%"></div>
+              </div>
+              <button type="button" id="btn-water-plus" class="round-btn" aria-label="Aggiungi bicchiere">+</button>
             </div>
           </div>
-          <hr class="tracker-sep" />
-          <div class="tracker-row">
-            <div class="tracker-info">
-              <div class="tracker-title">⚡ Energia / Fame</div>
-              <div class="tracker-sub">Come ti senti oggi?</div>
+
+          <div class="tracker-block">
+            <div class="tracker-header">
+              <strong>⚡ Energia & Fame oggi</strong>
             </div>
-            <div class="energy-pills" id="energy-pills">
-              <button class="energy-btn" data-energy="low" title="Bassa">🪫</button>
-              <button class="energy-btn" data-energy="mid" title="Nella norma">😐</button>
-              <button class="energy-btn" data-energy="high" title="Alta">🔋</button>
+            <div id="energy-pills" class="energy-pills">
+              <button type="button" class="energy-btn" data-energy="low">🪫 Bassa</button>
+              <button type="button" class="energy-btn" data-energy="mid">😐 Normale</button>
+              <button type="button" class="energy-btn" data-energy="high">🔋 Alta</button>
             </div>
           </div>
         </div>
-
-        <div id="meals-container"></div>
       </section>
 
-      <!-- PESO -->
-      <section id="view-peso" class="view">
+      <!-- VISTA CALENDARIO & CICLO 4 SETTIMANE (US-10b) -->
+      <section id="view-calendario" class="stack-md hidden">
         <div class="card">
-          <div class="progress-head">
-            <span id="target-weight-title">Obiettivo Peso</span>
-            <span id="current-weight-label">-- kg</span>
+          <div class="cycle-hero-top">
+            <div>
+              <span id="cycle-number-badge" class="badge-soft">Ciclo 1 • 4 Settimane</span>
+              <h2 id="cycle-range-title" class="section-title" style="margin-top:6px;">--</h2>
+            </div>
+            <strong id="cycle-week-badge" class="cycle-week-pill">Settimana 1/4</strong>
           </div>
-          <div class="bar-bg"><div class="bar-fill" id="weight-bar" style="width:0%"></div></div>
-          <p class="muted-note">Pesati 1 volta a settimana al mattino a digiuno per valutare il trend reale.</p>
-          <form class="weight-form" id="weight-form">
-            <input type="number" id="weight-input" step="0.1" min="25" max="300" placeholder="Nuovo peso (kg)" required />
-            <button type="submit" class="btn-primary">Salva</button>
+          <div class="calendar-legend">
+            <span><i class="dot dot-high"></i> ≥80%</span>
+            <span><i class="dot dot-mid"></i> 50–79%</span>
+            <span><i class="dot dot-rest"></i> Riposo</span>
+            <span><i class="dot dot-checkin"></i> ⚖️ Check-in</span>
+          </div>
+        </div>
+
+        <div id="calendar-weeks-container" class="stack-md"></div>
+
+        <!-- Dettaglio & Pianificazione Giorno Selezionato -->
+        <div id="calendar-day-detail" class="card hidden">
+          <div class="cal-detail-header">
+            <div>
+              <strong id="cal-detail-date">--</strong>
+              <span id="cal-detail-status" class="muted-label">--</span>
+            </div>
+            <button type="button" id="btn-open-cal-day" class="btn btn-primary btn-xs">Apri nel Diario</button>
+          </div>
+          <label class="muted-label" style="margin-bottom:8px;">Imposta tipo giornata per questa data:</label>
+          <div id="cal-daytype-selector" class="shift-pills"></div>
+        </div>
+      </section>
+
+      <!-- VISTA PESO & CHECK-IN SETTIMANALE (US-09) -->
+      <section id="view-peso" class="stack-md hidden">
+        <!-- Card Check-in Settimanale -->
+        <div class="card checkin-card">
+          <div class="checkin-header">
+            <div>
+              <span class="badge-soft">Check-in Settimanale</span>
+              <h3 id="checkin-title" class="checkin-title" style="margin-top:6px;">Valutazione Settimanale</h3>
+            </div>
+            <span id="checkin-week-tag" class="badge-soft">--</span>
+          </div>
+          <p id="checkin-desc" class="checkin-desc"></p>
+
+          <div id="checkin-stats-row" class="checkin-metrics hidden">
+            <div>
+              <span class="muted-label">Aderenza 14g</span>
+              <strong id="checkin-adh-val">--</strong>
+            </div>
+            <div>
+              <span class="muted-label">Delta Peso</span>
+              <strong id="checkin-delta-val">--</strong>
+            </div>
+            <div>
+              <span class="muted-label">Proposta</span>
+              <strong id="checkin-prop-val">--</strong>
+            </div>
+          </div>
+
+          <div id="checkin-actions" class="checkin-actions"></div>
+        </div>
+
+        <!-- Card Registrazione Peso -->
+        <div class="card">
+          <h2 class="section-title">Diario Peso</h2>
+          <div class="weight-summary">
+            <div>
+              <span class="muted-label">Peso attuale</span>
+              <strong id="weight-current" class="weight-big">-- kg</strong>
+            </div>
+            <div style="text-align:right;">
+              <span class="muted-label">Obiettivo</span>
+              <strong id="weight-target" class="weight-big">-- kg</strong>
+            </div>
+          </div>
+          <div class="progress-track" style="margin-bottom:14px;">
+            <div id="weight-progress-bar" class="progress-fill" style="width:0%"></div>
+          </div>
+
+          <form id="weight-form" class="stack-sm">
+            <div class="weight-input-row">
+              <input type="number" id="weight-input" class="input" step="0.1" min="25" max="300" placeholder="Es. 67.5" required />
+              <button type="submit" class="btn btn-primary">Registra</button>
+            </div>
+            <input type="text" id="weight-note-input" class="input" maxlength="200" placeholder="Nota opzionale (es. post turno, a digiuno)" />
           </form>
+
+          <!-- Conferma sovrascrittura pesate multiple stesso giorno -->
+          <div id="weight-overwrite-box" class="inline-alert hidden">
+            <p id="weight-overwrite-text"></p>
+            <div class="overwrite-actions">
+              <button type="button" id="btn-confirm-overwrite">Sostituisci pesata</button>
+              <button type="button" id="btn-cancel-overwrite">Annulla</button>
+            </div>
+          </div>
         </div>
+
         <div class="card">
-          <div class="meal-title" style="margin-bottom:6px;">Storico pesate</div>
-          <ul class="weight-list" id="weight-list"></ul>
+          <h3 class="card-subtitle">Storico pesate</h3>
+          <ul id="weight-history-list" class="weight-list"></ul>
         </div>
       </section>
 
-      <!-- PROFILO (US-07) -->
-      <section id="view-profilo" class="view">
+      <!-- VISTA PROFILO (US-07) -->
+      <section id="view-profilo" class="stack-md hidden">
         <div class="card">
-          <div class="card-head-row">
-            <div class="meal-title">Profilo Energetico</div>
-            <span class="tap-hint">Tocca un numero ⓘ</span>
+          <div class="profile-head">
+            <div>
+              <h2 id="prof-name" class="section-title">--</h2>
+              <span id="prof-meta" class="muted-label">--</span>
+            </div>
+            <span id="prof-goal-badge" class="badge-soft">--</span>
           </div>
-          <p class="muted-note" id="profile-summary-sub"></p>
-          <div class="stats-grid">
-            <button type="button" class="stat-box clickable" data-metric="bmi">
-              <span class="info-dot">ⓘ</span>
-              <div class="stat-val" id="st-bmi">--</div>
-              <div class="stat-lbl">BMI</div>
+
+          <div class="tap-hint">💡 Tocca qualsiasi numero (ⓘ) per capire come nasce e come usarlo.</div>
+
+          <div class="metrics-grid-profile">
+            <button type="button" class="metric-box interactive-metric" data-metric="bmi">
+              <span class="metric-label">BMI <i class="info-icon">ⓘ</i></span>
+              <span id="prof-bmi" class="metric-val">--</span>
             </button>
-            <button type="button" class="stat-box clickable" data-metric="bmr">
-              <span class="info-dot">ⓘ</span>
-              <div class="stat-val" id="st-bmr">--</div>
-              <div class="stat-lbl">BMR (kcal)</div>
+            <button type="button" class="metric-box interactive-metric" data-metric="bmr">
+              <span class="metric-label">BMR <i class="info-icon">ⓘ</i></span>
+              <span id="prof-bmr" class="metric-val">--</span>
             </button>
-            <button type="button" class="stat-box clickable" data-metric="tdee">
-              <span class="info-dot">ⓘ</span>
-              <div class="stat-val" id="st-tdee">--</div>
-              <div class="stat-lbl">TDEE (kcal)</div>
+            <button type="button" class="metric-box interactive-metric" data-metric="tdee">
+              <span class="metric-label">TDEE <i class="info-icon">ⓘ</i></span>
+              <span id="prof-tdee" class="metric-val">--</span>
             </button>
+            <button type="button" class="metric-box highlight interactive-metric" data-metric="kcal">
+              <span class="metric-label">Kcal Target <i class="info-icon">ⓘ</i></span>
+              <span id="prof-kcal" class="metric-val">--</span>
+            </button>
+          </div>
+
+          <div class="macro-trio-buttons">
+            <button type="button" class="macro-pill pro interactive-macro" data-metric="protein" id="prof-pro">--</button>
+            <button type="button" class="macro-pill carb interactive-macro" data-metric="carbs" id="prof-carb">--</button>
+            <button type="button" class="macro-pill fat interactive-macro" data-metric="fat" id="prof-fat">--</button>
           </div>
         </div>
 
         <div class="card">
-          <div class="card-head-row">
-            <div class="meal-title">Ripartizione Giornaliera</div>
-            <span class="tap-hint">Tocca per capire ⓘ</span>
+          <div class="toggle-row">
+            <div>
+              <strong>🍔 Opzione Pasto fuori / Fast Food</strong>
+              <span class="muted-label">Mostra alternative gestite a pranzo e cena</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="prof-fastfood-toggle" />
+              <span class="slider-switch"></span>
+            </label>
           </div>
-          <div class="stats-grid">
-            <button type="button" class="stat-box clickable" data-metric="kcal">
-              <span class="info-dot">ⓘ</span>
-              <div class="stat-val" id="st-kcal">--</div>
-              <div class="stat-lbl">Kcal Target</div>
-            </button>
-            <button type="button" class="stat-box clickable" data-metric="prot">
-              <span class="info-dot">ⓘ</span>
-              <div class="stat-val" id="st-prot">--</div>
-              <div class="stat-lbl">Proteine</div>
-            </button>
-            <button type="button" class="stat-box clickable" data-metric="carb">
-              <span class="info-dot">ⓘ</span>
-              <div class="stat-val" id="st-carb">--</div>
-              <div class="stat-lbl">Carboidrati</div>
-            </button>
-          </div>
-          <div class="stats-grid" style="grid-template-columns:1fr;">
-            <button type="button" class="stat-box clickable" data-metric="fat">
-              <span class="info-dot">ⓘ</span>
-              <div class="stat-val" id="st-fat">--</div>
-              <div class="stat-lbl">Grassi buoni</div>
-            </button>
-          </div>
+          <button type="button" id="btn-reset-meal-times" class="btn btn-outline btn-full btn-sm hidden" style="margin-top:12px;">
+            🕒 Ripristina orari consigliati dei pasti
+          </button>
         </div>
 
-        <div class="card toggle-card">
-          <div class="toggle-info">
-            <div class="tracker-title">🍔 Opzione Pasto fuori / Fast Food</div>
-            <div class="tracker-sub">Mostra l'alternativa gestita (1–2x/sett.) a pranzo e cena</div>
-          </div>
-          <label class="switch">
-            <input type="checkbox" id="profile-fastfood-toggle" />
-            <span class="switch-slider"></span>
-          </label>
+        <div class="card">
+          <h3 class="card-subtitle">Focus sulle tue abitudini</h3>
+          <ul id="prof-tips-list" class="tips-list"></ul>
         </div>
-
-        <div class="card" id="habits-summary-card">
-          <div class="meal-title" style="margin-bottom:8px;">Focus sulle tue abitudini</div>
-          <div id="habits-advice-list" class="meal-body"></div>
-        </div>
-
-        <button class="btn-primary full" id="reopen-wizard-btn">⚙️ Modifica dati / Ricalcola Piano</button>
       </section>
 
-      <!-- STRATEGIE & GUIDE (US-08) -->
-      <section id="view-regole" class="view">
+      <!-- VISTA STRATEGIE & PILLOLE (US-08) -->
+      <section id="view-regole" class="stack-md hidden">
         <div class="card">
-          <div class="progress-head">
-            <span>📚 Pillole pratiche</span>
-            <span id="guides-progress-text">0 / 6 lette</span>
+          <div class="guides-header-row">
+            <div>
+              <h2 class="section-title">Strategie & Pillole</h2>
+              <span class="muted-label">Guide pratiche ordinate sulle tue abitudini reali.</span>
+            </div>
+            <span id="guides-progress-badge" class="badge-soft">0 / 6 lette</span>
           </div>
-          <div class="bar-bg"><div class="bar-fill" id="guides-progress-bar" style="width:0%"></div></div>
-          <p class="muted-note">Concetti reali spiegati semplice: in cima trovi le guide più utili per i tuoi ritmi.</p>
-        </div>
-
-        <div id="guides-list" class="guides-list"></div>
-
-        <div class="card" id="mc-rules-card">
-          <div class="meal-title" style="margin-bottom:8px;">🍔 Gestione Pasto Fuori / Fast Food</div>
-          <div class="meal-body">
-            <ul>
-              <li><strong>Quando:</strong> sostituisce Pranzo o Cena (max 1–2 volte a settimana).</li>
-              <li><strong>Scelta bilanciata:</strong> 1 panino con buona quota proteica (pollo/carne) + contorno piccolo (patatine piccole o insalata).</li>
-              <li><strong>Bevande:</strong> Acqua o Bibite Zero per evitare calorie liquide vuote.</li>
-            </ul>
+          <div class="progress-track">
+            <div id="guides-progress-bar" class="progress-fill" style="width:0%"></div>
           </div>
         </div>
 
-        <div class="card">
-          <div class="meal-title" style="margin-bottom:8px;">📌 Regole del tuo percorso</div>
-          <div class="meal-body" id="dynamic-rules-body"></div>
-        </div>
+        <div id="guides-list" class="stack-md"></div>
       </section>
     </main>
 
-    <nav>
-      <button class="nav-btn active" data-view="oggi"><span class="icon">🥗</span>Oggi</button>
-      <button class="nav-btn" data-view="peso"><span class="icon">⚖️</span>Peso</button>
-      <button class="nav-btn" data-view="profilo"><span class="icon">📊</span>Profilo</button>
-      <button class="nav-btn" data-view="regole"><span class="icon">💡</span>Strategie</button>
+    <!-- BOTTOM NAVIGATION (5 TAB) -->
+    <nav class="bottom-nav" aria-label="Navigazione rapida">
+      <button type="button" class="tab-btn active" data-nav="oggi">
+        <span class="tab-ico">🥗</span>
+        <span>Oggi</span>
+      </button>
+      <button type="button" class="tab-btn" data-nav="calendario">
+        <span class="tab-ico">📅</span>
+        <span>Ciclo</span>
+      </button>
+      <button type="button" class="tab-btn" data-nav="peso">
+        <span class="tab-ico">⚖️</span>
+        <span>Peso</span>
+      </button>
+      <button type="button" class="tab-btn" data-nav="profilo">
+        <span class="tab-ico">📊</span>
+        <span>Profilo</span>
+      </button>
+      <button type="button" class="tab-btn" data-nav="regole">
+        <span class="tab-ico">💡</span>
+        <span>Strategie</span>
+      </button>
     </nav>
   </div>
 

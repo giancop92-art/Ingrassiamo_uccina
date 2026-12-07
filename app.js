@@ -1,12 +1,31 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
-  getAuth, onAuthStateChanged, signInWithEmailAndPassword,
-  createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, signOut
+  getAuth,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  getFirestore, doc, getDoc, setDoc, collection, getDocs
+  initializeFirestore,
+  persistentLocalCache,
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  collection,
+  getDocs,
+  query,
+  orderBy,
+  limit,
+  writeBatch,
+  deleteField,
+  serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
+// ================= CONFIGURAZIONE FIREBASE =================
 const firebaseConfig = {
   apiKey: "AIzaSyCgNMnl1P9hT-R7oU1M9DWT6QTTFV9d8Bo",
   authDomain: "la-mangiatoia.firebaseapp.com",
@@ -18,1405 +37,2023 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const db = getFirestore(app);
+const db = initializeFirestore(app, {
+  localCache: persistentLocalCache()
+});
 const googleProvider = new GoogleAuthProvider();
 
-function toDateKey(d) {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+// ================= STATO GLOBALE =================
+let currentUser = null;
+let userProfile = null;
+let activePlan = null;
+let selectedDateKey = getTodayKey();
+let currentDayLog = null;
+let activeDaysSet = new Set();
+let weightsList = [];
+let latestCheckin = null;
+let selectedCalendarDate = getTodayKey();
+let pendingOverwriteWeight = null;
+let isRegisterMode = false;
+let wizardStep = 1;
+let selectedHabits = new Set();
+let wizardMealsCount = 5;
+let noteSaveTimers = {};
+let dismissMidnightBanner = false;
+
+// ================= COSTANTI EDUCATIVE & CATALOGO GUIDE =================
+const WIZARD_META = {
+  1: {
+    title: "Conosciamoci",
+    sub: "Partiamo dai tuoi dati fisici per stimare il tuo metabolismo basale.",
+    svg: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="40" r="36" fill="#CCFBF1"/><circle cx="40" cy="30" r="12" fill="#0F766E"/><path d="M20 62c0-11 9-18 20-18s20 7 20 18" fill="#115E59"/></svg>`
+  },
+  2: {
+    title: "Il tuo ritmo quotidiano",
+    sub: "Lavoro e movimento incidono molto sul tuo dispendio energetico (NEAT).",
+    svg: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="40" r="36" fill="#FEF3C7"/><path d="M26 52l10-16 8 10 10-18" stroke="#D97706" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="54" cy="28" r="4" fill="#D97706"/></svg>`
+  },
+  3: {
+    title: "Abitudini e pasti",
+    sub: "Costruiamo un piano sostenibile partendo da come mangi oggi.",
+    svg: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="40" r="36" fill="#D1FAE5"/><circle cx="40" cy="40" r="20" fill="#fff" stroke="#059669" stroke-width="4"/><path d="M32 36h16M32 44h10" stroke="#059669" stroke-width="3.5" stroke-linecap="round"/></svg>`
+  },
+  4: {
+    title: "Il tuo obiettivo",
+    sub: "Scegli una direzione realistica, equilibrata e salutistica.",
+    svg: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="40" r="36" fill="#DBEAFE"/><circle cx="40" cy="40" r="18" stroke="#1E40AF" stroke-width="4"/><circle cx="40" cy="40" r="8" fill="#1E40AF"/></svg>`
+  },
+  5: {
+    title: "Orari e impegni",
+    sub: "Adattiamo gli orari dei pasti alla tua settimana lavorativa.",
+    svg: `<svg viewBox="0 0 80 80" fill="none"><circle cx="40" cy="40" r="36" fill="#FCE7F3"/><circle cx="40" cy="40" r="19" fill="#fff" stroke="#9D174D" stroke-width="4"/><path d="M40 30v11l7 5" stroke="#9D174D" stroke-width="3.5" stroke-linecap="round"/></svg>`
+  }
+};
+
+const GUIDES_CATALOG = [
+  {
+    id: "scale_fluctuations",
+    title: "Perché la bilancia oscilla da un giorno all'altro?",
+    preview: "Glicogeno, acqua e sale possono spostare il peso di 1–2 kg in 24 ore senza che sia grasso.",
+    match: () => true,
+    blocks: [
+      { label: "Concetto chiave", text: "Il peso corporeo non misura solo il grasso: include acqua extracellulare, glicogeno muscolare, contenuto intestinale e sale." },
+      { label: "Cosa succede davvero", text: "Ogni grammo di carboidrati immagazzinato come glicogeno lega circa 3 grammi d'acqua. Dopo una pizza o un turno pesante puoi pesare +1,2 kg il mattino dopo senza aver accumulato grasso." },
+      { label: "Come applicarlo subito", text: "Pesati 1 volta a settimana nelle stesse condizioni (mattino, a digiuno, dopo il bagno) e valuta il trend sulle 2–4 settimane del ciclo." }
+    ]
+  },
+  {
+    id: "shift_management",
+    title: "Gestire i turni senza arrivare affamati la sera",
+    preview: "Come spostare i pasti principali sul ritmo circadiano reale quando lavori su turni o fino a tardi.",
+    match: (p) => p.scheduleType === "shifts" || (p.habits || []).includes("evening_hunger"),
+    blocks: [
+      { label: "Ritmo circadiano & orari", text: "Il corpo non guarda l'orologio da parete ma la distanza dal risveglio e dal sonno. Saltare lo spuntino pomeridiano sul turno sera porta quasi sempre ad abbuffate al rientro." },
+      { label: "Strategia pratica", text: "Usa il selettore giornata in cima a 'Oggi' (o pianificalo nel Calendario) e sposta liberamente l'orario del singolo pasto quando il turno slitta." },
+      { label: "Regola anti-fame notturna", text: "Se rientri dopo mezzanotte, punta su una quota proteica leggera (yogurt greco, fiocchi di latte o tacchino) evitando zuccheri semplici prima di dormire." }
+    ]
+  },
+  {
+    id: "eating_out",
+    title: "Pasti fuori e Fast Food senza rovinare la settimana",
+    preview: "Come gestire densità calorica e porzioni quando mangi al bar, al ristorante o al fast food.",
+    match: (p) => Boolean(p.includeFastFood) || (p.habits || []).includes("fastfood"),
+    blocks: [
+      { label: "Densità calorica", text: "I cibi dei locali concentrano molte calorie in poco volume per via di condimenti, salse e fritture. Non serve evitarli: basta compensare con equilibrio." },
+      { label: "Mossa intelligente", text: "Scegli una fonte proteica chiara (panino singolo alla piastra, poke con base riso + salmone/pollo, secondi ai ferri), chiedi le salse a parte e sostituisci le bibite zuccherate con acqua." },
+      { label: "Zero sensi di colpa", text: "Segna il pasto come 'Variante' con una breve nota e riprendi subito dal pasto successivo senza digiuni punitivi." }
+    ]
+  },
+  {
+    id: "smart_swaps",
+    title: "Sostituzioni equivalenti: come cambiare alimenti",
+    preview: "Non hai un ingrediente in frigo? Ecco le equivalenze pratiche per mantenere i macro.",
+    match: () => true,
+    blocks: [
+      { label: "Gruppo Proteine", text: "100 g di petto di pollo/tacchino equivalgono circa a 120 g di merluzzo/nasello, 2 uova medie + 100 ml albume, 170 g yogurt greco 0% o 90 g tonno al naturale." },
+      { label: "Gruppo Carboidrati", text: "80 g di pasta o riso equivalgono circa a 100 g di pane integrale, 300 g di patate o 1 piadina media (70–75 g)." },
+      { label: "Gruppo Grassi", text: "10 g di olio EVO (1 cucchiaio) equivalgono a 15 g di frutta secca (mandorle/noci) o 15 g di burro d'arachidi 100%." }
+    ]
+  },
+  {
+    id: "raw_vs_cooked",
+    title: "Pesi a crudo vs cotti e porzioni a occhio",
+    preview: "Come regolarsi quando non hai la bilancia da cucina sotto mano.",
+    match: (p) => (p.habits || []).includes("skip_meals") || (p.habits || []).includes("low_protein"),
+    blocks: [
+      { label: "Regola della bilancia", text: "Tutte le grammature del piano sono intese a crudo e al netto degli scarti. Pasta e riso raddoppiano circa il peso in cottura; carne e pesce perdono il 20–25% di acqua." },
+      { label: "Metodo della mano (fuori casa)", text: "1 palmo = ~100–120 g di carne/pesce; 1 pugno chiuso = ~70–80 g di pasta/riso o 250 g patate; 1 pollice = ~10 g di olio o frutta secca." }
+    ]
+  },
+  {
+    id: "rule_80_20",
+    title: "La regola 80/20: perché la costanza batte la perfezione",
+    preview: "Perché un'aderenza reale all'80% produce più risultati di una dieta perfetta abbandonata dopo 10 giorni.",
+    match: (p) => (p.habits || []).includes("sweets") || (p.habits || []).includes("low_water"),
+    blocks: [
+      { label: "Perché si molla", text: "Il pensiero 'tutto o niente' trasforma un singolo sgarro in un week-end fuori controllo. Nell'app una Variante vale comunque 50% di aderenza positiva." },
+      { label: "Obiettivo settimanale", text: "Puntare a stare sopra il 75–80% di aderenza media nel ciclo di 4 settimane è sufficiente per attivare il dimagrimento o la ricomposizione senza stress." }
+    ]
+  }
+];
+
+// ================= UTILITY DATE & VALIDAZIONE =================
+function formatDateKey(dateObj) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+  const d = String(dateObj.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function getTodayKey() {
+  return formatDateKey(new Date());
+}
+
+function shiftDateKey(dateKey, deltaDays) {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  dt.setDate(dt.getDate() + deltaDays);
+  return formatDateKey(dt);
+}
+
+function formatReadableDate(dateKey) {
+  const today = getTodayKey();
+  const yesterday = shiftDateKey(today, -1);
+  const tomorrow = shiftDateKey(today, 1);
+  if (dateKey === today) return "Oggi";
+  if (dateKey === yesterday) return "Ieri";
+  if (dateKey === tomorrow) return "Domani";
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "short" });
+}
+
+function getISOWeekId(dateObj = new Date()) {
+  const d = new Date(Date.UTC(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+  return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, "0")}`;
+}
+
+function isValidTimeFormat(val) {
+  return typeof val === "string" && /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(val);
 }
 
 function clamp(val, min, max) {
   return Math.min(max, Math.max(min, val));
 }
 
-const todayKey = toDateKey(new Date());
-let activeDateKey = todayKey;
-let currentUser = null;
-let userProfile = null;
-let activeLog = { meals: {}, water: 0, energy: '' };
-let loggedDatesCache = new Set();
-let celebratedDays = new Set();
-let noteTimers = {};
-let isRegisterMode = false;
-let wizardStep = 1;
-let selectedHabits = new Set();
-let selectedMealsCount = 5;
-
-const authScreen = document.getElementById('auth-screen');
-const wizardScreen = document.getElementById('wizard-screen');
-const revealScreen = document.getElementById('reveal-screen');
-const appShell = document.getElementById('app-shell');
-const authError = document.getElementById('auth-error');
-
-// === ANIMAZIONI GSAP HELPER ===
-const hasGsap = () => typeof window.gsap !== 'undefined';
-
-function popEl(el) {
-  if (!hasGsap() || !el) return;
-  window.gsap.fromTo(el, { scale: 0.9 }, { scale: 1, duration: 0.28, ease: "back.out(2.2)", clearProps: "transform" });
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.add("hidden"), 2600);
 }
 
-function animateBar(selector, pct) {
-  if (hasGsap()) {
-    window.gsap.to(selector, { width: `${pct}%`, duration: 0.45, ease: "power2.out" });
-  } else {
-    const el = document.querySelector(selector);
-    if (el) el.style.width = `${pct}%`;
-  }
+// ================= MOTORE DI CALCOLO PURO (MIFFLIN-ST JEOR & CICLO) =================
+function calculateEnergyProfile(profile) {
+  const weight = Number(profile.startWeight) || 70;
+  const height = Number(profile.height) || 170;
+  const age = Number(profile.age) || 30;
+  const sex = profile.sex === "M" ? "M" : "F";
+
+  const hMeters = height / 100;
+  const bmi = +(weight / (hMeters * hMeters)).toFixed(1);
+
+  const bmrRaw = (10 * weight) + (6.25 * height) - (5 * age) + (sex === "M" ? 5 : -161);
+  const bmr = Math.round(bmrRaw);
+
+  const workMult = {
+    sedentario: 1.2,
+    misto: 1.32,
+    attivo: 1.45,
+    pesante: 1.6
+  }[profile.work] || 1.25;
+
+  const trainBonus = { 0: 0, 2: 0.08, 4: 0.16, 6: 0.24 }[Number(profile.training)] || 0;
+  const tdee = Math.round(bmr * (workMult + trainBonus));
+
+  const goalFactor = {
+    cut: 0.82,
+    recomp: 0.92,
+    maintain: 1.0,
+    bulk: 1.12
+  }[profile.goal] || 1.0;
+
+  const baseTargetKcal = clamp(Math.round(tdee * goalFactor), 1200, 5000);
+  const kcalAdjustment = activePlan && typeof activePlan.kcalAdjustment === "number"
+    ? activePlan.kcalAdjustment
+    : 0;
+  const targetKcal = clamp(baseTargetKcal + kcalAdjustment, 1100, 5500);
+
+  const proPerKg = profile.goal === "cut" || profile.goal === "recomp" ? 1.9 : 1.7;
+  const protein = Math.round(weight * proPerKg);
+  const fat = Math.round((targetKcal * 0.27) / 9);
+  const carbs = Math.max(50, Math.round((targetKcal - (protein * 4) - (fat * 9)) / 4));
+
+  return {
+    bmi,
+    bmr,
+    tdee,
+    baseTargetKcal,
+    kcalAdjustment,
+    targetKcal,
+    macros: { protein, carbs, fat }
+  };
 }
 
-function animateWizardStep(stepEl, direction = 1) {
-  if (!hasGsap() || !stepEl) return;
-  const xOffset = direction >= 0 ? 42 : -42;
-  window.gsap.fromTo(stepEl, { opacity: 0, x: xOffset }, { opacity: 1, x: 0, duration: 0.36, ease: "power3.out" });
-  const items = stepEl.querySelectorAll('.anim-item');
-  if (items.length) {
-    window.gsap.fromTo(
-      items,
-      { opacity: 0, y: 14, scale: 0.98 },
-      { opacity: 1, y: 0, scale: 1, duration: 0.34, stagger: 0.05, ease: "back.out(1.2)", clearProps: "transform" }
-    );
-  }
-}
-
-function animateMealsList(direction = 0) {
-  if (!hasGsap()) return;
-  const cards = document.querySelectorAll('#meals-container .meal-card');
-  if (!cards.length) return;
-  const xOffset = direction === 0 ? 0 : (direction > 0 ? 32 : -32);
-  window.gsap.fromTo(
-    cards,
-    { opacity: 0, x: xOffset, y: direction === 0 ? 12 : 0 },
-    { opacity: 1, x: 0, y: 0, duration: 0.34, stagger: 0.05, ease: "power2.out", clearProps: "transform" }
-  );
-}
-
-function animateCounter(el, target, decimals = 0, suffix = '') {
-  if (!hasGsap()) { el.textContent = `${target.toFixed(decimals)}${suffix}`; return; }
-  const obj = { val: 0 };
-  window.gsap.to(obj, {
-    val: target, duration: 1.15, ease: "power2.out",
-    onUpdate: () => { el.textContent = `${obj.val.toFixed(decimals)}${suffix}`; }
-  });
-}
-
-function fireConfetti() {
-  if (typeof window.confetti !== 'function') return;
-  window.confetti({
-    particleCount: 75, spread: 68, origin: { y: 0.62 },
-    colors: ['#1b4332', '#2d6a4f', '#52b788', '#e07a5f', '#f4a261']
-  });
-}
-
-// === ILLUSTRAZIONI SVG PER STEP WIZARD (US-03) ===
-const WIZARD_SVGS = {
-  1: `<svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="28" fill="#e8f3ee"/><circle cx="32" cy="24" r="9" fill="#2d6a4f"/><path d="M18 48c0-7.7 6.3-13 14-13s14 5.3 14 13" stroke="#1b4332" stroke-width="4" stroke-linecap="round"/></svg>`,
-  2: `<svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="28" fill="#e8f3ee"/><path d="M35 16l-11 18h9l-4 14 14-20h-9l1-12z" fill="#e07a5f" stroke="#1b4332" stroke-width="2.5" stroke-linejoin="round"/></svg>`,
-  3: `<svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="28" fill="#e8f3ee"/><circle cx="32" cy="34" r="14" fill="#fff" stroke="#1b4332" stroke-width="3"/><path d="M24 34a8 8 0 0 1 16 0" fill="#52b788"/><path d="M28 24c0-3 2-5 4-5s4 2 4 5" stroke="#e07a5f" stroke-width="3" stroke-linecap="round"/></svg>`,
-  4: `<svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="28" fill="#e8f3ee"/><circle cx="32" cy="32" r="16" stroke="#2d6a4f" stroke-width="3"/><circle cx="32" cy="32" r="9" stroke="#e07a5f" stroke-width="3"/><circle cx="32" cy="32" r="3.5" fill="#1b4332"/></svg>`,
-  5: `<svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="28" fill="#e8f3ee"/><circle cx="32" cy="32" r="16" fill="#fff" stroke="#1b4332" stroke-width="3"/><path d="M32 22v10l7 4" stroke="#e07a5f" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`
-};
-
-// === MOTORE DI CALCOLO & SUGGERIMENTO ===
-function round5(n) { return Math.max(5, Math.round(n / 5) * 5); }
-
-function calculateEnergyProfile(p) {
-  const bmr = p.sex === 'M'
-    ? (10 * p.startWeight) + (6.25 * p.height) - (5 * p.age) + 5
-    : (10 * p.startWeight) + (6.25 * p.height) - (5 * p.age) - 161;
-
-  const workMult = { sedentario: 1.25, misto: 1.36, attivo: 1.48, pesante: 1.65 }[p.work] || 1.36;
-  const trainAdd = { '0': 0, '2': 0.08, '4': 0.16, '6': 0.24 }[String(p.training)] || 0;
-  const tdee = Math.round(bmr * (workMult + trainAdd));
-
-  const goalFactor = { bulk: 1.12, maintain: 1.0, recomp: 0.95, cut: 0.85 }[p.goal] || 1.0;
-  const targetKcal = Math.round((tdee * goalFactor) / 10) * 10;
-
-  const protPerKg = (p.goal === 'cut' || p.goal === 'recomp') ? 2.0 : 1.8;
-  const protein = Math.round(p.startWeight * protPerKg);
-  const fat = Math.round((targetKcal * 0.28) / 9);
-  const carbs = Math.max(80, Math.round((targetKcal - (protein * 4) - (fat * 9)) / 4));
-  const bmi = +(p.startWeight / Math.pow(p.height / 100, 2)).toFixed(1);
-
-  return { bmi, bmr: Math.round(bmr), tdee, targetKcal, protein, fat, carbs };
-}
-
-function getGoalRecommendation(height, weight, training) {
-  const bmi = +(weight / Math.pow(height / 100, 2)).toFixed(1);
-  const idealMid = +(21.5 * Math.pow(height / 100, 2)).toFixed(1);
-  if (bmi < 18.8) {
+function getGoalRecommendation(bmi, training) {
+  if (bmi >= 26) {
     return {
-      goal: 'bulk',
-      target: Math.round(Math.max(weight + 4, +(19.8 * Math.pow(height / 100, 2)).toFixed(1)) * 2) / 2,
-      text: `Con un BMI di <strong>${bmi}</strong> sei in fascia sottopeso. Ti consigliamo un <strong>aumento di peso graduale</strong> per recuperare energia, regolarità e tono.`
+      goal: "cut",
+      reason: `Con un BMI di ${bmi}, un deficit calorico graduale e sostenibile è la scelta più efficace per ridurre il grasso preservando energia.`
     };
   }
-  if (bmi >= 25.5) {
+  if (bmi < 19.5) {
     return {
-      goal: 'cut',
-      target: Math.round(Math.max(idealMid, +(weight - 5).toFixed(1)) * 2) / 2,
-      text: `Con un BMI di <strong>${bmi}</strong> ti consigliamo un <strong>dimagrimento graduale (-15%)</strong> sostenibile nel tempo senza tagli drastici.`
+      goal: "bulk",
+      reason: `Con un BMI di ${bmi}, un surplus calorico pulito ti aiuta ad aumentare peso e tono muscolare con gradualità.`
     };
   }
   if (Number(training) >= 2) {
     return {
-      goal: 'recomp',
-      target: weight,
-      text: `Con un BMI di <strong>${bmi}</strong> (normopeso) e allenamento regolare, la <strong>ricomposizione corporea</strong> è ideale per migliorare tono e definizione.`
+      goal: "recomp",
+      reason: `Il tuo BMI (${bmi}) è già in fascia normopeso: la ricomposizione corporea migliora tono e composizione senza tagli drastici.`
     };
   }
   return {
-    goal: 'maintain',
-    target: weight,
-    text: `Con un BMI di <strong>${bmi}</strong> sei già in fascia normopeso. Ti consigliamo il <strong>mantenimento</strong> per stabilizzare energia e abitudini.`
+    goal: "maintain",
+    reason: `Il tuo BMI (${bmi}) è equilibrato: partire con il mantenimento ti aiuta a stabilizzare orari e abitudini.`
   };
 }
 
-function buildMealsForProfile(p, calc) {
-  const count = p.mealsCount || 5;
-  const s = Math.max(0.65, Math.min(1.5, calc.targetKcal / 2150));
-  const mainBoost = count === 3 ? 1.22 : (count === 4 ? 1.11 : 1.0);
-  const sm = s * mainBoost;
-
-  const mcOpt = {
-    label: '🍔 Fuori / Fast Food',
-    isMc: true,
-    html: '<ul><li><strong>Bilanciata:</strong> 1 panino con carne/pollo (es. McChicken, Crispy McBacon) + patatine piccole o insalata</li><li><strong>Gourmet:</strong> 1 panino grande + insalata mista (1 bustina olio EVO)</li></ul><div class="note-box">Sempre Acqua o Bibita Zero. Max 1–2 volte/settimana.</div>'
-  };
-
-  const pranzoOpts = [
-    {
-      label: 'Pasta / Riso',
-      html: `<ul><li><strong>${round5(90 * sm)} g</strong> pasta, riso o farro + verdure</li><li><strong>1 proteina:</strong> ${round5(100 * sm)} g tonno / pollo / macinato magro / ricotta + 20 g parmigiano / ${round5(110 * sm)} g salmone</li><li><strong>${round5(15 * sm)} g</strong> olio EVO + ${round5(15 * sm)} g parmigiano</li></ul>`
-    },
-    {
-      label: 'Piadina / Panino',
-      html: `<ul><li><strong>1 piadina</strong> (${round5(75 * sm)} g) o pane</li><li><strong>${round5(100 * sm)} g</strong> pollo/tacchino + <strong>${round5(40 * sm)} g</strong> mozzarella o spalmabile</li><li>Verdure + <strong>${round5(10 * sm)} g</strong> olio EVO + 1 frutto</li></ul>`
-    },
-    {
-      label: 'Piatto freddo',
-      html: `<ul><li><strong>${round5(90 * sm)} g</strong> riso, cous cous o pasta fredda</li><li><strong>${round5(100 * sm)} g</strong> tonno, pollo, feta o mozzarella</li><li>Verdure + <strong>${round5(15 * sm)} g</strong> olio EVO</li></ul>`
-    }
-  ];
-  if (p.includeFastFood) pranzoOpts.push(mcOpt);
-
-  const cenaOpts = [
-    {
-      label: 'Completa a casa',
-      html: `<ul><li><strong>Proteina:</strong> ${round5(140 * sm)} g carne bianca/magra | ${round5(170 * sm)} g pesce bianco | 2 uova + ${round5(40 * sm)} g bresaola/crudo</li><li><strong>Carboidrati:</strong> ${round5(80 * sm)} g pane | ${round5(270 * sm)} g patate | ${round5(70 * sm)} g riso/pasta</li><li><strong>Contorno:</strong> verdure + <strong>${round5(15 * sm)} g</strong> olio EVO</li></ul>`
-    }
-  ];
-  if (p.includeFastFood) cenaOpts.push(mcOpt);
-
+function buildDefaultCycle(startKey = getTodayKey()) {
   return {
-    colazione: {
-      title: 'Colazione', kcal: `~${Math.round(calc.targetKcal * (count === 3 ? 0.26 : 0.22))} kcal`,
-      options: [
-        { label: 'A • Dolce', html: `<ul><li><strong>${round5(200 * sm)} ml</strong> latte + <strong>${round5(50 * sm)} g</strong> pane o fette biscottate</li><li><strong>${round5(50 * sm)} g</strong> ricotta + <strong>${round5(20 * sm)} g</strong> marmellata + <strong>${round5(10 * sm)} g</strong> frutta secca</li></ul>` },
-        { label: 'B • Yogurt', html: `<ul><li><strong>${round5(170 * sm)} g</strong> yogurt greco + <strong>${round5(50 * sm)} g</strong> avena/muesli</li><li><strong>${round5(15 * sm)} g</strong> cioccolato fondente (o miele) + <strong>${round5(10 * sm)} g</strong> frutta secca</li></ul>` },
-        { label: 'C • Salata', html: `<ul><li><strong>${round5(70 * sm)} g</strong> pane + <strong>${round5(50 * sm)} g</strong> prosciutto/fesa + <strong>${round5(30 * sm)} g</strong> formaggio</li><li><strong>${round5(150 * sm)} ml</strong> latte o cappuccino</li></ul>` }
-      ]
-    },
-    spuntino1: {
-      title: 'Spuntino 1', kcal: `~${Math.round(calc.targetKcal * 0.11)} kcal`,
-      options: [
-        { label: 'Frutta & Secca', html: `<ul><li><strong>1 frutto medio</strong> + <strong>${round5(25 * s)} g</strong> frutta secca</li></ul>` },
-        { label: 'Yogurt & Taralli', html: `<ul><li><strong>${round5(150 * s)} g</strong> yogurt + <strong>${round5(30 * s)} g</strong> taralli o cracker</li></ul>` }
-      ]
-    },
-    pranzo: { title: 'Pranzo', kcal: `~${Math.round(calc.targetKcal * (count === 3 ? 0.39 : 0.31))} kcal`, options: pranzoOpts },
-    spuntino2: {
-      title: 'Spuntino 2', kcal: `~${Math.round(calc.targetKcal * 0.11)} kcal`,
-      options: [
-        { label: 'Parmigiano', html: `<ul><li><strong>${round5(30 * s)} g</strong> parmigiano/grana + <strong>${round5(35 * s)} g</strong> pane o taralli</li></ul>` },
-        { label: 'Burro arachidi', html: `<ul><li><strong>${round5(40 * s)} g</strong> pane + <strong>${round5(20 * s)} g</strong> burro d’arachidi + 1 cucchiaino miele</li></ul>` },
-        { label: 'Al volo', html: `<ul><li><strong>1 yogurt da bere</strong> + <strong>${round5(20 * s)} g</strong> frutta secca</li></ul>` }
-      ]
-    },
-    cena: { title: 'Cena', kcal: `~${Math.round(calc.targetKcal * (count === 3 ? 0.35 : 0.25))} kcal`, options: cenaOpts }
+    cycleNumber: 1,
+    startDate: startKey,
+    endDate: shiftDateKey(startKey, 27)
   };
 }
 
-function getScheduleForProfile(p) {
-  const count = p.mealsCount || 5;
-  const mode = p.scheduleType === 'shifts' ? (p.shift || 'mattina') : p.scheduleType;
-  const base = {
-    fixed: [
-      { id: 'colazione', time: '07:30 • Mattina' },
-      { id: 'spuntino1', time: '10:30 • Metà mattina' },
-      { id: 'pranzo', time: '13:00 • Pranzo' },
-      { id: 'spuntino2', time: '16:30 • Pomeriggio' },
-      { id: 'cena', time: '20:00 • Cena' }
-    ],
-    smart: [
-      { id: 'colazione', time: '08:30 • Prima di iniziare' },
-      { id: 'spuntino1', time: '11:00 • Pausa caffè' },
-      { id: 'pranzo', time: '13:30 • Pausa pranzo' },
-      { id: 'spuntino2', time: '17:00 • Metà pomeriggio' },
-      { id: 'cena', time: '20:15 • Cena' }
-    ],
-    mattina: [
-      { id: 'colazione', time: '07:45 • Prima del turno' },
-      { id: 'spuntino1', time: '11:00 • Metà mattina' },
-      { id: 'pranzo', time: '13:30 • Pausa lavoro' },
-      { id: 'spuntino2', time: '16:30 • In turno' },
-      { id: 'cena', time: '19:45 • A casa' }
-    ],
-    pomeriggio: [
-      { id: 'colazione', time: '08:30 • A casa' },
-      { id: 'pranzo', time: '11:30 • Pranzo anticipato' },
-      { id: 'spuntino1', time: '15:30 • In turno' },
-      { id: 'spuntino2', time: '18:30 • Pausa lavoro' },
-      { id: 'cena', time: '21:30 • Al rientro' }
-    ],
-    sera: [
-      { id: 'colazione', time: '09:30 • A casa' },
-      { id: 'pranzo', time: '13:30 • A casa' },
-      { id: 'spuntino1', time: '18:00 • In turno' },
-      { id: 'cena', time: '20:30 • Pausa lavoro' },
-      { id: 'spuntino2', time: '23:00 • Se hai fame' }
-    ]
-  }[mode] || [];
-
-  if (count === 3) return base.filter(x => x.id !== 'spuntino1' && x.id !== 'spuntino2');
-  if (count === 4) return base.filter(x => x.id !== 'spuntino1');
-  return base;
+function getCycleWeekIndex(cycle, targetKey = getTodayKey()) {
+  if (!cycle || !cycle.startDate) return 1;
+  const [sy, sm, sd] = cycle.startDate.split("-").map(Number);
+  const [ty, tm, td] = targetKey.split("-").map(Number);
+  const startDt = new Date(sy, sm - 1, sd);
+  const targetDt = new Date(ty, tm - 1, td);
+  const diffDays = Math.floor((targetDt - startDt) / 86400000);
+  if (diffDays < 0) return 1;
+  return clamp(Math.floor(diffDays / 7) + 1, 1, 4);
 }
 
-const HABIT_ADVICE = {
-  salto_pasti: '<strong>Salto pasti:</strong> tieni sempre in borsa uno spuntino tascabile (frutta secca o parmigiano) per evitare buchi di 6+ ore.',
-  zuccheri: '<strong>Troppi zuccheri:</strong> mantieni il gusto dolce a colazione ma abbinalo sempre a proteine e grassi buoni per evitare cali di energia.',
-  fastfood: '<strong>Pasti fuori:</strong> non serve vietarli, basta gestirli 1–2 volte a settimana scegliendo panini proteici ed evitando bibite zuccherate.',
-  fame_sera: '<strong>Fame serale:</strong> spesso è il segnale che hai mangiato troppo poco a colazione o pranzo. Completa i primi pasti della giornata.',
-  poca_acqua: '<strong>Idratazione:</strong> tieni una borraccia da 500 ml sempre visibile (obiettivo: 3–4 borracce al giorno).',
-  poche_proteine: '<strong>Proteine:</strong> inserisci una piccola fonte proteica in ogni pasto principale, anche quando mangi la pasta.'
+// ================= ORARI & PASTI DINAMICI =================
+const DEFAULT_SCHEDULES = {
+  fixed: {
+    colazione: "07:30",
+    spuntino1: "10:30",
+    pranzo: "13:00",
+    spuntino2: "17:00",
+    cena: "20:00"
+  },
+  smart: {
+    colazione: "08:30",
+    spuntino1: "11:15",
+    pranzo: "13:30",
+    spuntino2: "17:30",
+    cena: "20:30"
+  },
+  mattina: {
+    colazione: "05:30",
+    spuntino1: "09:30",
+    pranzo: "14:15",
+    spuntino2: "17:30",
+    cena: "20:15"
+  },
+  pomeriggio: {
+    colazione: "08:30",
+    spuntino1: "11:00",
+    pranzo: "13:15",
+    spuntino2: "18:00",
+    cena: "22:15"
+  },
+  sera: {
+    colazione: "09:30",
+    spuntino1: "12:30",
+    pranzo: "15:00",
+    spuntino2: "19:30",
+    cena: "23:45"
+  },
+  rest: {
+    colazione: "09:00",
+    spuntino1: "11:30",
+    pranzo: "13:45",
+    spuntino2: "17:30",
+    cena: "20:30"
+  }
 };
 
-// === CONTENUTI EDUCATIVI PROFILO (US-07) ===
-function getMetricEducation(metricKey, p, calc) {
-  const workDesc = {
-    sedentario: 'un lavoro sedentario (NEAT basso)',
-    misto: 'un lavoro misto tra scrivania e spostamenti (NEAT moderato)',
-    attivo: 'un lavoro in piedi e dinamico (NEAT alto, incide moltissimo!)',
-    pesante: 'un lavoro fisico intenso (NEAT molto alto)'
-  }[p.work] || 'il tuo movimento quotidiano (NEAT)';
-
-  const trainDesc = p.training > 0
-    ? `più i tuoi ${p.training === 2 ? '1–2' : p.training === 4 ? '3–4' : '5+'} allenamenti settimanali`
-    : 'senza allenamenti strutturati al momento';
-
-  const goalDesc = {
-    bulk: 'surplus graduale (+12%) per prendere peso senza appesantirti',
-    maintain: 'pareggio calorico (0%) per stabilizzare peso ed energia',
-    recomp: 'leggero deficit (-5%) con proteine alte per migliorare tono e composizione',
-    cut: 'deficit sostenibile (-15%) per dimagrire senza fame eccessiva'
-  }[p.goal] || 'il tuo obiettivo attuale';
-
-  const bmiBand = calc.bmi < 18.5 ? 'sottopeso' : (calc.bmi < 25 ? 'normopeso' : (calc.bmi < 30 ? 'sovrappeso' : 'fascia alta'));
-
-  const map = {
-    bmi: {
-      kicker: 'Indice di Massa Corporea',
-      title: `BMI — ${calc.bmi} (${bmiBand})`,
-      simple: 'Al netto della sigla, è il rapporto tra il tuo peso e la tua altezza. È una bussola iniziale, non un giudizio estetico.',
-      yours: `Con ${p.startWeight} kg per ${p.height} cm rientri in fascia <strong>${bmiBand}</strong>. Non distingue tra muscolo e grasso, per questo lo usiamo solo insieme al tuo stile di vita.`,
-      why: 'Serve a orientare in sicurezza la direzione iniziale del piano evitando obiettivi troppo aggressivi o non salutistici.'
-    },
-    bmr: {
-      kicker: 'Metabolismo Basale (Mifflin-St Jeor)',
-      title: `BMR — ${calc.bmr} kcal`,
-      simple: 'È l’energia minima che il tuo corpo brucia a riposo assoluto (respirazione, organi, temperatura) anche se restassi a letto tutto il giorno.',
-      yours: `È calcolato su età (${p.age} anni), altezza (${p.height} cm), peso (${p.startWeight} kg) e sesso biologico.`,
-      why: 'È il pavimento sotto il quale non scendiamo mai: mangiare meno del proprio BMR a lungo termine porta stanchezza e abbandono.'
-    },
-    tdee: {
-      kicker: 'Dispendio Energetico Totale Giornaliero',
-      title: `TDEE — ${calc.tdee} kcal`,
-      simple: 'È la benzina totale che consumi davvero in una giornata tipo. È il numero più importante da conoscere.',
-      yours: `Unisce il tuo <strong>BMR (${calc.bmr} kcal)</strong> al consumo legato a <strong>${workDesc}</strong>, ${trainDesc}.`,
-      why: 'È il punto di partenza esatto: se mangi intorno al TDEE mantieni il peso; sopra prendi peso, sotto dimagrisci.'
-    },
-    kcal: {
-      kicker: 'Fabbisogno Target del Piano',
-      title: `Kcal Target — ${calc.targetKcal} kcal/giorno`,
-      simple: 'È il budget energetico giornaliero su cui sono scalate tutte le grammature dei tuoi pasti.',
-      yours: `Parte dal tuo TDEE (${calc.tdee} kcal) e applica un <strong>${goalDesc}</strong>, distribuito su <strong>${p.mealsCount || 5} pasti</strong>.`,
-      why: 'Non serve inseguire la singola caloria: se segui le porzioni indicate raggiungi questo target in automatico.'
-    },
-    prot: {
-      kicker: 'Macronutriente Plastico',
-      title: `Proteine — ${calc.protein} g/giorno`,
-      simple: 'Sono i "mattoni" per muscoli, tono e sazietà. Ogni grammo fornisce 4 kcal.',
-      yours: `Nel tuo piano sono impostate a <strong>${(p.goal === 'cut' || p.goal === 'recomp') ? '2,0' : '1,8'} g per kg</strong> di peso corporeo, distribuite tra colazione, pranzo e cena.`,
-      why: 'Ti aiutano a preservare la massa magra e a ridurre gli attacchi di fame nervosa tra un pasto e l’altro.'
-    },
-    carb: {
-      kicker: 'Macronutriente Energetico',
-      title: `Carboidrati — ${calc.carbs} g/giorno`,
-      simple: 'Sono il carburante principale per cervello, lavoro e allenamento (pasta, pane, riso, patate, frutta). Forniscono 4 kcal/g.',
-      yours: `Coprono la quota energetica restante dopo proteine e grassi, garantendoti energia stabile per affrontare la giornata.`,
-      why: 'Non vanno eliminati: tagliarli a zero svuota le riserve di glicogeno e ti fa sentire subito spossato.'
-    },
-    fat: {
-      kicker: 'Macronutriente Ormonale',
-      title: `Grassi buoni — ${calc.fat} g/giorno`,
-      simple: 'Fondamentali per ormoni, assorbimento vitamine e gusto dei piatti (olio EVO, frutta secca, pesce azzurro). Forniscono 9 kcal/g.',
-      yours: `Rappresentano circa il <strong>28%</strong> delle tue calorie giornaliere, una quota equilibrata e salutistica.`,
-      why: 'Dosarli con attenzione (soprattutto l’olio EVO) è la chiave per rendere il piano preciso senza rinunciare al sapore.'
-    }
-  };
-  return map[metricKey] || null;
+function resolveEffectiveDayType(profile, dayLog) {
+  if (dayLog && dayLog.dayType) return dayLog.dayType;
+  if (profile.scheduleType === "shifts") return profile.shift || "mattina";
+  if (profile.scheduleType === "smart") return "smart";
+  return "fixed";
 }
 
-// === CATALOGO 6 PILLOLE STRATEGIE (US-08) ===
-const GUIDES_CATALOG = [
-  {
-    id: 'bilancia',
-    icon: '⚖️',
-    time: '1 min',
-    title: 'Come pesarsi senza farsi ingannare',
-    sub: 'Oscillazioni di acqua e glicogeno vs trend reale',
-    isRecommended: () => false,
-    kicker: 'Monitoraggio • Ritenzione & Glicogeno',
-    blocks: [
-      { lbl: 'Il meccanismo tecnico', text: 'Il peso corporeo può oscillare di <strong>0,5–1,5 kg in 24 ore</strong> per ritenzione idrica, sale, ciclo o scorte di <strong>glicogeno</strong> (ogni grammo di carboidrati immagazzinato lega circa 3 g d’acqua).' },
-      { lbl: 'In parole semplici', text: 'Se domani pesi 800 g in più dopo una pizza, non hai messo grasso: hai solo trattenuto temporaneamente più acqua.' },
-      { lbl: 'In pratica, cosa fare', list: ['Pesati <strong>1 volta a settimana</strong> (o 2–3 volte guardando la media), sempre al mattino a digiuno dopo il bagno.', 'Valuta il trend su finestre di <strong>almeno 2 settimane</strong>, mai sul singolo giorno.'] }
-    ]
-  },
-  {
-    id: 'sostituzioni',
-    icon: '🔄',
-    time: '1 min',
-    title: 'Sostituzioni rapide equivalenti',
-    sub: 'Cambia ingrediente senza rovinare i macro',
-    isRecommended: p => (p.habits || []).includes('poche_proteine') || (p.habits || []).includes('salto_pasti'),
-    kicker: 'Flessibilità • Macronutrienti Intercambiabili',
-    blocks: [
-      { lbl: 'Il meccanismo tecnico', text: 'A parità di <strong>macronutrienti</strong> (proteine, carboidrati, grassi), il corpo risponde in modo equivalente anche se cambi alimento.' },
-      { lbl: 'In parole semplici', text: 'Non hai il pollo in frigo o non ti va la pasta? Puoi scambiare la fonte restando perfettamente in piano.' },
-      { lbl: 'Scambi rapidi a pari porzione', list: ['<strong>Carboidrati:</strong> 80 g pasta/riso/farro ≈ 100 g pane ≈ 300 g patate.', '<strong>Proteine:</strong> 100 g pollo/tacchino ≈ 120 g pesce bianco ≈ 100 g tonno naturale ≈ 2 uova.', '<strong>Grassi:</strong> 10 g olio EVO (1 cucchiaio) ≈ 15 g mandorle/noci ≈ 40 g avocado.'] }
-    ]
-  },
-  {
-    id: 'turni',
-    icon: '🕒',
-    time: '1 min',
-    title: 'Gestire turni e orari irregolari',
-    sub: 'Ritmo circadiano, NEAT e incastro pasti',
-    isRecommended: p => p.scheduleType === 'shifts' || (p.habits || []).includes('salto_pasti'),
-    kicker: 'Stile di vita • Ritmo Circadiano & NEAT',
-    blocks: [
-      { lbl: 'Il meccanismo tecnico', text: 'Lavorare su turni altera il <strong>ritmo circadiano</strong> e sposta la finestra di fame, ma ciò che conta per il peso resta il <strong>bilancio energetico delle 24 ore</strong>.' },
-      { lbl: 'In parole semplici', text: 'Non importa se pranzi alle 11:30 o ceni alle 21:30: importa non arrivare stremato dopo 7 ore di digiuno.' },
-      { lbl: 'In pratica, cosa fare', list: ['Usa il selettore <strong>Mattina / Pomeriggio / Sera</strong> in alto per adattare gli orari.', 'Tieni sempre uno <strong>spuntino tascabile</strong> (frutta secca, parmigiano, yogurt da bere) per i turni più lunghi.'] }
-    ]
-  },
-  {
-    id: 'pasti_fuori',
-    icon: '🍔',
-    time: '1 min',
-    title: 'Cene fuori, pizza e Fast Food con criterio',
-    sub: 'Densità calorica e bilancio settimanale',
-    isRecommended: p => !!p.includeFastFood || (p.habits || []).includes('fastfood'),
-    kicker: 'Realismo • Densità Calorica',
-    blocks: [
-      { lbl: 'Il meccanismo tecnico', text: 'I pasti fuori casa hanno un’alta <strong>densità calorica</strong> (più kcal in poco volume, soprattutto da salse, fritture e bevande zuccherate).' },
-      { lbl: 'In parole semplici', text: 'Non serve rinunciare alla vita sociale: basta gestire 1–2 pasti fuori a settimana con due accortezze intelligenti.' },
-      { lbl: 'In pratica, cosa fare', list: ['Scegli una fonte proteica chiara (panino con carne/pollo, pizza semplice con prosciutto/tonno/bresaola).', 'Preferisci sempre <strong>Acqua o Bibite Zero</strong>: risparmi 200–300 kcal liquide inutili.', 'Segnalo nel diario come <strong>Variante</strong> (senza saltare il pasto successivo per "punizione").'] }
-    ]
-  },
-  {
-    id: 'crudo_occhio',
-    icon: '🍝',
-    time: '1 min',
-    title: 'Pesi a crudo e porzioni a occhio',
-    sub: 'Variazione in cottura e stima fuori casa',
-    isRecommended: () => false,
-    kicker: 'Pratica • Cottura & Stima Visiva',
-    blocks: [
-      { lbl: 'Il meccanismo tecnico', text: 'In cottura pasta e riso assorbono acqua (peso <strong>×2,2 / ×2,5</strong>), mentre carne e pesce perdono acqua (peso <strong>−20% / −25%</strong>).' },
-      { lbl: 'In parole semplici', text: 'Per questo le grammature del piano sono sempre <strong>a crudo</strong>: è l’unico modo per non fare errori grossolani.' },
-      { lbl: 'Come regolarti fuori casa (senza bilancia)', list: ['<strong>1 palmo della mano</strong> (spessore incluso) ≈ 120–140 g di carne o pesce.', '<strong>1 pugno chiuso</strong> ≈ 80–90 g di pasta/riso a crudo.', '<strong>1 pollice</strong> ≈ 10–15 g di olio EVO o burro d’arachidi.'] }
-    ]
-  },
-  {
-    id: 'regola_80_20',
-    icon: '🧭',
-    time: '1 min',
-    title: 'Dopo una giornata "no": la regola dell’80/20',
-    sub: 'Aderenza media settimanale vs perfezionismo',
-    isRecommended: p => (p.habits || []).includes('fame_sera') || (p.habits || []).includes('zuccheri'),
-    kicker: 'Mindset • Aderenza Sostenibile',
-    blocks: [
-      { lbl: 'Il meccanismo tecnico', text: 'I risultati dipendono dall’<strong>aderenza media settimanale</strong> (regola 80/20), non dalla perfezione del singolo giorno.' },
-      { lbl: 'In parole semplici', text: 'Il vero nemico non è la cena fuori, ma il pensiero "ormai ho rovinato tutto, riprendo lunedì".' },
-      { lbl: 'In pratica, cosa fare', list: ['Se hai saltato un pasto o esagerato a cena, <strong>riparti normalmente dal pasto successivo</strong> senza digiuni punitivi.', 'Punta a mantenere un’aderenza media intorno all’<strong>80%</strong>: è più che sufficiente per vedere risultati stabili.'] }
-    ]
+function getMealTime(mealId, profile, dayLog) {
+  if (dayLog && dayLog.mealTimesOverride && isValidTimeFormat(dayLog.mealTimesOverride[mealId])) {
+    return dayLog.mealTimesOverride[mealId];
   }
-];
-
-// === PERSISTENZA LOCALE GUIDE (US-08 — ISOLATA PER UID) ===
-function getGuidesStorageKey() {
-  return currentUser ? `mangiatoia_guides_${currentUser.uid}` : null;
+  if (profile.customMealTimes && isValidTimeFormat(profile.customMealTimes[mealId])) {
+    return profile.customMealTimes[mealId];
+  }
+  const dayType = resolveEffectiveDayType(profile, dayLog);
+  const map = DEFAULT_SCHEDULES[dayType] || DEFAULT_SCHEDULES.fixed;
+  return map[mealId] || "12:00";
 }
 
-function getReadGuidesSet() {
-  const key = getGuidesStorageKey();
-  if (!key) return new Set();
+function buildMealsForProfile(profile, energy, dayLog) {
+  const count = (dayLog && dayLog.mealsCountSnapshot) || Number(profile.mealsCount) || 5;
+  const kcal = energy.targetKcal;
+  const scale = +(kcal / 2000).toFixed(2);
+  const sc = (g) => Math.max(5, Math.round((g * scale) / 5) * 5);
+
+  const shares = count === 3
+    ? { colazione: 0.28, pranzo: 0.40, cena: 0.32 }
+    : count === 4
+      ? { colazione: 0.25, pranzo: 0.36, spuntino2: 0.10, cena: 0.29 }
+      : { colazione: 0.22, spuntino1: 0.08, pranzo: 0.34, spuntino2: 0.09, cena: 0.27 };
+
+  const includeFF = Boolean(profile.includeFastFood) || (profile.habits || []).includes("fastfood");
+
+  const catalog = [
+    {
+      id: "colazione",
+      name: "Colazione",
+      kcal: Math.round(kcal * shares.colazione),
+      options: [
+        {
+          label: "Dolce bilanciata",
+          items: [`${sc(200)} ml latte o bevanda vegetale`, `${sc(50)} g fiocchi d'avena o fette biscottate`, `${sc(15)} g frutta secca o crema 100%`]
+        },
+        {
+          label: "Yogurt & Frutta",
+          items: [`${sc(170)} g yogurt greco 0%`, `${sc(40)} g cereali integrali o granola`, `1 frutto fresco di stagione`]
+        },
+        {
+          label: "Salata",
+          items: [`${sc(70)} g pane integrale tostato`, `2 uova strapazzate (o ${sc(70)} g affettato magro)`, `${sc(10)} g olio EVO o avocado`]
+        }
+      ]
+    },
+    {
+      id: "spuntino1",
+      name: "Spuntino Mattina",
+      kcal: Math.round(kcal * (shares.spuntino1 || 0)),
+      options: [
+        {
+          label: "Frutta & Secca",
+          items: [`1 frutto medio (mela, banana o pera)`, `${sc(15)} g mandorle o noci`]
+        },
+        {
+          label: "Yogurt & Taralli",
+          items: [`${sc(125)} g yogurt bianco magro`, `${sc(25)} g taralli integrali o cracker`]
+        }
+      ]
+    },
+    {
+      id: "pranzo",
+      name: "Pranzo",
+      kcal: Math.round(kcal * shares.pranzo),
+      options: [
+        {
+          label: "Pasta / Riso",
+          items: [`${sc(85)} g pasta o riso integrale`, `${sc(130)} g petto di pollo / pesce / legumi`, `Verdure a piacere + ${sc(10)} g olio EVO`]
+        },
+        {
+          label: "Piadina / Panino",
+          items: [`1 piadina integrale (${sc(75)} g) o ${sc(95)} g pane`, `${sc(110)} g fesa di tacchino, tonno o hummus`, `Insalata/pomodori + ${sc(10)} g olio EVO`]
+        },
+        {
+          label: "Piatto freddo",
+          items: [`${sc(80)} g farro, orzo o cous cous`, `${sc(120)} g feta light, uova o ceci`, `Verdure grigliate + ${sc(10)} g olio EVO`]
+        },
+        ...(includeFF ? [{
+          label: "🍔 Pasto fuori / Fast Food",
+          items: [`1 panino singolo alla piastra (no doppi fritti)`, `Acqua o bibita zero (evita patatine grandi)`, `Riduci leggermente l'olio a cena`]
+        }] : [])
+      ]
+    },
+    {
+      id: "spuntino2",
+      name: "Spuntino Pomeriggio",
+      kcal: Math.round(kcal * (shares.spuntino2 || 0)),
+      options: [
+        {
+          label: "Parmigiano & Frutta",
+          items: [`${sc(30)} g Parmigiano Reggiano`, `1 frutto fresco o ${sc(25)} g gallette`]
+        },
+        {
+          label: "Pane & Burro d'arachidi",
+          items: [`${sc(45)} g pane integrale`, `${sc(15)} g burro d'arachidi 100%`]
+        },
+        {
+          label: "Al volo (lavoro/turno)",
+          items: [`1 barretta proteica bilanciata (~180 kcal)`, `1 caffè o tè senza zucchero`]
+        }
+      ]
+    },
+    {
+      id: "cena",
+      name: "Cena",
+      kcal: Math.round(kcal * shares.cena),
+      options: [
+        {
+          label: "Completa a casa",
+          items: [`${sc(160)} g carne bianca, pesce o tofu`, `${sc(70)} g pane integrale (o ${sc(240)} g patate)`, `Verdure abbondanti + ${sc(10)} g olio EVO`]
+        },
+        ...(includeFF ? [{
+          label: "🍕 Pizza / Cena fuori",
+          items: [`1 pizza Margherita o Ortolana`, `Acqua naturale o frizzante`, `Colazione regolare il mattino dopo`]
+        }] : [])
+      ]
+    }
+  ];
+
+  return catalog
+    .filter((m) => shares[m.id] !== undefined)
+    .map((m) => ({
+      ...m,
+      time: getMealTime(m.id, profile, dayLog)
+    }));
+}
+
+function computeWeightedAdherence(mealsList, mealsLogMap) {
+  if (!mealsList || !mealsList.length) return { pct: 0, loggedCount: 0, totalCount: 0 };
+  let points = 0;
+  let loggedCount = 0;
+  mealsList.forEach((m) => {
+    const entry = mealsLogMap && mealsLogMap[m.id];
+    const st = entry && entry.status ? entry.status : "";
+    if (st === "planned") {
+      points += 1;
+      loggedCount += 1;
+    } else if (st === "variant") {
+      points += 0.5;
+      loggedCount += 1;
+    } else if (st === "skipped") {
+      loggedCount += 1;
+    }
+  });
+  const pct = Math.round((points / mealsList.length) * 100);
+  return { pct, loggedCount, totalCount: mealsList.length };
+}
+
+// ================= AUTENTICAZIONE =================
+const authForm = document.getElementById("auth-form");
+const authError = document.getElementById("auth-error");
+
+document.getElementById("btn-auth-toggle").addEventListener("click", () => {
+  isRegisterMode = !isRegisterMode;
+  document.getElementById("btn-auth-submit").textContent = isRegisterMode ? "Crea account" : "Accedi";
+  document.getElementById("auth-switch-text").textContent = isRegisterMode ? "Hai già un account?" : "Non hai un account?";
+  document.getElementById("btn-auth-toggle").textContent = isRegisterMode ? "Accedi" : "Registrati";
+  authError.classList.add("hidden");
+});
+
+authForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  authError.classList.add("hidden");
+  const email = document.getElementById("auth-email").value.trim();
+  const pass = document.getElementById("auth-password").value;
   try {
-    const raw = localStorage.getItem(key);
+    if (isRegisterMode) {
+      await createUserWithEmailAndPassword(auth, email, pass);
+    } else {
+      await signInWithEmailAndPassword(auth, email, pass);
+    }
+  } catch (err) {
+    authError.textContent = "Credenziali non valide o errore di connessione.";
+    authError.classList.remove("hidden");
+  }
+});
+
+document.getElementById("btn-google").addEventListener("click", async () => {
+  authError.classList.add("hidden");
+  try {
+    await signInWithPopup(auth, googleProvider);
+  } catch (err) {
+    authError.textContent = "Accesso con Google non completato.";
+    authError.classList.remove("hidden");
+  }
+});
+
+document.getElementById("btn-logout").addEventListener("click", async () => {
+  closeDrawer();
+  await signOut(auth);
+});
+
+onAuthStateChanged(auth, async (user) => {
+  currentUser = user;
+  if (!user) {
+    userProfile = null;
+    activePlan = null;
+    showOnlyScreen("auth-screen");
+    return;
+  }
+
+  document.getElementById("drawer-user-email").textContent = user.email || "";
+  await loadUserAndBootstrap();
+});
+
+function showOnlyScreen(id) {
+  ["auth-screen", "wizard-screen", "reveal-screen", "app-shell"].forEach((s) => {
+    const el = document.getElementById(s);
+    if (el) el.classList.toggle("hidden", s !== id);
+  });
+}
+
+// ================= MIGRAZIONE LAZY SCHEMA v2 -> v3 & BOOTSTRAP =================
+async function loadUserAndBootstrap() {
+  const userRef = doc(db, "users", currentUser.uid);
+  const snap = await getDoc(userRef);
+
+  if (!snap.exists()) {
+    openWizard();
+    return;
+  }
+
+  let data = snap.data();
+
+  // Migrazione atomica lazy da schemaVersion < 3
+  if ((data.schemaVersion || 2) < 3) {
+    data = await migrateUserToV3(userRef, data);
+  }
+
+  userProfile = data;
+  document.getElementById("drawer-user-name").textContent = userProfile.name || "Utente";
+
+  // Carica piano attivo
+  if (userProfile.activePlanId) {
+    const planSnap = await getDoc(doc(db, "users", currentUser.uid, "plans", userProfile.activePlanId));
+    if (planSnap.exists()) {
+      activePlan = { id: planSnap.id, ...planSnap.data() };
+    }
+  }
+
+  // Carica storico pesate, streak e ultimo check-in
+  await Promise.all([
+    loadWeightsFromSubcollection(),
+    initStreakCache(),
+    loadLatestCheckin()
+  ]);
+
+  showOnlyScreen("app-shell");
+  checkMidnightShiftBanner();
+  selectedDateKey = getTodayKey();
+  await loadAndRenderDay(selectedDateKey);
+  renderProfileView();
+  renderGuidesView();
+  renderWeightView();
+}
+
+async function migrateUserToV3(userRef, legacyData) {
+  const batch = writeBatch(db);
+  const todayKey = getTodayKey();
+  const cycle = buildDefaultCycle(todayKey);
+
+  // 1. Migra array weights nella subcollection weights/{YYYY-MM-DD}
+  const dedupWeights = new Map();
+  if (Array.isArray(legacyData.weights)) {
+    legacyData.weights.forEach((w) => {
+      if (w && typeof w.date === "string" && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(w.date)) {
+        const val = clamp(Number(w.val) || Number(legacyData.startWeight) || 70, 25, 300);
+        dedupWeights.set(w.date, val);
+      }
+    });
+  }
+
+  let latestWeight = Number(legacyData.startWeight) || 70;
+  let latestWeightDate = todayKey;
+  if (dedupWeights.size > 0) {
+    const sortedDates = Array.from(dedupWeights.keys()).sort();
+    sortedDates.forEach((dKey) => {
+      const valKg = dedupWeights.get(dKey);
+      const wDocRef = doc(db, "users", currentUser.uid, "weights", dKey);
+      batch.set(wDocRef, {
+        date: dKey,
+        valueKg: valKg,
+        updatedAt: serverTimestamp()
+      });
+    });
+    latestWeightDate = sortedDates[sortedDates.length - 1];
+    latestWeight = dedupWeights.get(latestWeightDate);
+  }
+
+  // 2. Crea documento iniziale nella subcollection plans/{planId}
+  const energy = calculateEnergyProfile(legacyData);
+  const initialPlanRef = doc(collection(db, "users", currentUser.uid, "plans"));
+  const planPayload = {
+    createdAt: serverTimestamp(),
+    source: "migration",
+    cycleNumber: 1,
+    goal: legacyData.goal || "maintain",
+    mealsCount: Number(legacyData.mealsCount) || 5,
+    baseTargetKcal: energy.baseTargetKcal,
+    kcalAdjustment: 0,
+    effectiveTargetKcal: energy.targetKcal,
+    macros: energy.macros,
+    bmr: energy.bmr,
+    tdee: energy.tdee,
+    bmi: energy.bmi
+  };
+  batch.set(initialPlanRef, planPayload);
+
+  // 3. Aggiorna users/{uid} a schemaVersion: 3
+  const statsBlock = {
+    currentStreak: 0,
+    lastActiveDate: "",
+    latestWeight,
+    latestWeightDate,
+    lastCheckinWeek: ""
+  };
+
+  batch.update(userRef, {
+    schemaVersion: 3,
+    activePlanId: initialPlanRef.id,
+    currentCycle: cycle,
+    stats: statsBlock,
+    weights: deleteField()
+  });
+
+  await batch.commit();
+
+  activePlan = { id: initialPlanRef.id, ...planPayload };
+  return {
+    ...legacyData,
+    schemaVersion: 3,
+    activePlanId: initialPlanRef.id,
+    currentCycle: cycle,
+    stats: statsBlock
+  };
+}
+
+// ================= EDGE CASE 1: TURNO SERALE OLTRE MEZZANOTTE =================
+function checkMidnightShiftBanner() {
+  const banner = document.getElementById("midnight-shift-banner");
+  if (!banner || dismissMidnightBanner || !userProfile) return;
+
+  const hour = new Date().getHours();
+  const isNightWindow = hour >= 0 && hour < 3;
+  const isShiftUser = userProfile.scheduleType === "shifts" || userProfile.shift === "sera";
+
+  if (isNightWindow && isShiftUser) {
+    banner.classList.remove("hidden");
+  } else {
+    banner.classList.add("hidden");
+  }
+}
+
+document.getElementById("btn-midnight-yesterday").addEventListener("click", async () => {
+  dismissMidnightBanner = true;
+  document.getElementById("midnight-shift-banner").classList.add("hidden");
+  selectedDateKey = shiftDateKey(getTodayKey(), -1);
+  await loadAndRenderDay(selectedDateKey, -1);
+  showToast("Aperto il diario di ieri per completare il turno serale");
+});
+
+document.getElementById("btn-midnight-dismiss").addEventListener("click", () => {
+  dismissMidnightBanner = true;
+  document.getElementById("midnight-shift-banner").classList.add("hidden");
+});
+
+// ================= WIZARD 5 STEP =================
+function openWizard() {
+  wizardStep = 1;
+  selectedHabits = new Set((userProfile && userProfile.habits) || []);
+  wizardMealsCount = (userProfile && Number(userProfile.mealsCount)) || 5;
+
+  if (userProfile) {
+    document.getElementById("wiz-name").value = userProfile.name || "";
+    setWizardSex(userProfile.sex || "F");
+    setSliderValue("wiz-age", userProfile.age || 32);
+    setSliderValue("wiz-height", userProfile.height || 168);
+    setSliderValue("wiz-weight", userProfile.startWeight || 68);
+    document.getElementById("wiz-training").value = String(userProfile.training ?? 2);
+    document.getElementById("wiz-target-weight").value = userProfile.targetWeight || 64;
+  }
+
+  document.querySelectorAll("#wiz-habits .chip").forEach((c) => {
+    c.classList.toggle("active", selectedHabits.has(c.dataset.habit));
+  });
+  document.querySelectorAll("#wiz-meals-count .seg-btn").forEach((b) => {
+    b.classList.toggle("active", Number(b.dataset.meals) === wizardMealsCount);
+  });
+
+  showOnlyScreen("wizard-screen");
+  renderWizardStep(1);
+}
+
+function setWizardSex(sex) {
+  document.getElementById("wiz-sex").value = sex;
+  document.querySelectorAll("#wiz-sex-group .seg-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.sex === sex);
+  });
+}
+
+document.querySelectorAll("#wiz-sex-group .seg-btn").forEach((btn) => {
+  btn.addEventListener("click", () => setWizardSex(btn.dataset.sex));
+});
+
+function setSliderValue(id, rawVal) {
+  const input = document.getElementById(id);
+  const label = document.getElementById(`${id}-val`);
+  if (!input || !label) return;
+  const min = Number(input.min);
+  const max = Number(input.max);
+  const step = Number(input.step) || 1;
+  const clamped = clamp(Number(rawVal), min, max);
+  input.value = clamped;
+  label.textContent = step < 1 ? clamped.toFixed(1) : String(Math.round(clamped));
+}
+
+["wiz-age", "wiz-height", "wiz-weight"].forEach((id) => {
+  const el = document.getElementById(id);
+  if (el) {
+    el.addEventListener("input", () => setSliderValue(id, el.value));
+  }
+});
+
+document.querySelectorAll(".step-adj-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const targetId = btn.dataset.target;
+    const delta = Number(btn.dataset.delta);
+    const input = document.getElementById(targetId);
+    if (!input) return;
+    setSliderValue(targetId, Number(input.value) + delta);
+  });
+});
+
+// Radio cards selection styling
+document.querySelectorAll(".radio-cards").forEach((group) => {
+  group.addEventListener("change", (e) => {
+    if (e.target.type !== "radio") return;
+    group.querySelectorAll(".radio-card").forEach((c) => c.classList.remove("selected"));
+    e.target.closest(".radio-card").classList.add("selected");
+
+    if (e.target.name === "wiz-schedule") {
+      document.getElementById("custom-shifts-box").classList.toggle("hidden", e.target.value !== "shifts");
+    }
+    if (e.target.name === "wiz-goal") {
+      validateWizardGoalTarget();
+    }
+  });
+});
+
+document.querySelectorAll("#wiz-habits .chip").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    const h = chip.dataset.habit;
+    if (selectedHabits.has(h)) selectedHabits.delete(h);
+    else selectedHabits.add(h);
+    chip.classList.toggle("active");
+  });
+});
+
+document.querySelectorAll("#wiz-meals-count .seg-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    wizardMealsCount = Number(btn.dataset.meals);
+    document.querySelectorAll("#wiz-meals-count .seg-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+  });
+});
+
+document.getElementById("wiz-target-weight").addEventListener("input", validateWizardGoalTarget);
+
+function updateWizardStep4Guidance() {
+  const w = Number(document.getElementById("wiz-weight").value);
+  const h = Number(document.getElementById("wiz-height").value) / 100;
+  const train = document.getElementById("wiz-training").value;
+  const bmi = +(w / (h * h)).toFixed(1);
+
+  const rec = getGoalRecommendation(bmi, train);
+  document.getElementById("goal-suggestion-box").innerHTML = `<strong>✨ Suggerimento sul tuo profilo:</strong> ${rec.reason}`;
+
+  const healthBox = document.getElementById("bmi-health-disclaimer");
+  if (bmi > 35 || bmi < 16.5) {
+    healthBox.textContent = `Nota salutistica: il tuo BMI stimato è ${bmi}. I calcoli dell'app restano informativi: per percorsi in fasce estreme ti consigliamo il supporto di un medico o nutrizionista.`;
+    healthBox.classList.remove("hidden");
+  } else if (bmi < 18.5) {
+    healthBox.textContent = `Nota salutistica: il tuo BMI è ${bmi} (sottopeso). L'app non promuove ulteriori riduzioni caloriche non salutistiche.`;
+    healthBox.classList.remove("hidden");
+  } else {
+    healthBox.classList.add("hidden");
+  }
+
+  document.querySelectorAll("#wiz-goal-group .radio-card").forEach((card) => {
+    const isRec = card.dataset.goalCard === rec.goal;
+    card.querySelector(".rec-badge").classList.toggle("hidden", !isRec);
+    if (isRec && !userProfile) {
+      card.querySelector("input").checked = true;
+      card.classList.add("selected");
+      const suggestedTarget = rec.goal === "cut"
+        ? +(w - Math.min(6, Math.max(2, w * 0.06))).toFixed(1)
+        : rec.goal === "bulk"
+          ? +(w + 3).toFixed(1)
+          : w;
+      document.getElementById("wiz-target-weight").value = suggestedTarget;
+    } else if (!isRec && !userProfile) {
+      card.classList.remove("selected");
+    }
+  });
+
+  validateWizardGoalTarget();
+}
+
+function validateWizardGoalTarget() {
+  const w = Number(document.getElementById("wiz-weight").value);
+  const target = Number(document.getElementById("wiz-target-weight").value);
+  const goalEl = document.querySelector('input[name="wiz-goal"]:checked');
+  const goal = goalEl ? goalEl.value : "maintain";
+  const box = document.getElementById("target-validation-box");
+
+  if (!target || target < 25 || target > 300) {
+    box.innerHTML = `<p>Inserisci un peso obiettivo realistico compreso tra 25 e 300 kg.</p>`;
+    box.classList.remove("hidden");
+    return false;
+  }
+
+  if (goal === "cut" && target >= w) {
+    const fix = +(w - 3).toFixed(1);
+    box.innerHTML = `<p>Hai scelto <strong>Dimagrimento</strong> ma il peso obiettivo (${target} kg) non è inferiore al peso attuale (${w} kg).</p>
+      <button type="button" id="btn-quick-fix-target">Imposta ${fix} kg</button>`;
+    box.classList.remove("hidden");
+    document.getElementById("btn-quick-fix-target").onclick = () => {
+      document.getElementById("wiz-target-weight").value = fix;
+      validateWizardGoalTarget();
+    };
+    return false;
+  }
+
+  if (goal === "bulk" && target <= w) {
+    const fix = +(w + 3).toFixed(1);
+    box.innerHTML = `<p>Hai scelto <strong>Aumento peso</strong> ma il peso obiettivo (${target} kg) non è superiore al peso attuale (${w} kg).</p>
+      <button type="button" id="btn-quick-fix-target">Imposta ${fix} kg</button>`;
+    box.classList.remove("hidden");
+    document.getElementById("btn-quick-fix-target").onclick = () => {
+      document.getElementById("wiz-target-weight").value = fix;
+      validateWizardGoalTarget();
+    };
+    return false;
+  }
+
+  box.classList.add("hidden");
+  return true;
+}
+
+function renderWizardStep(step, direction = 1) {
+  wizardStep = step;
+  const meta = WIZARD_META[step];
+  document.getElementById("wizard-step-label").textContent = `Step ${step} di 5`;
+  document.getElementById("wizard-pct").textContent = `${step * 20}%`;
+  document.getElementById("wizard-progress-bar").style.width = `${step * 20}%`;
+  document.getElementById("wizard-illustration").innerHTML = meta.svg;
+  document.getElementById("wizard-title").textContent = meta.title;
+  document.getElementById("wizard-subtitle").textContent = meta.sub;
+
+  document.querySelectorAll(".wizard-step").forEach((el) => {
+    el.classList.toggle("hidden", Number(el.dataset.step) !== step);
+  });
+
+  document.getElementById("btn-wiz-prev").classList.toggle("hidden", step === 1);
+  document.getElementById("btn-wiz-next").textContent = step === 5 ? "Genera il mio piano" : "Continua";
+
+  if (step === 4) updateWizardStep4Guidance();
+
+  if (window.gsap) {
+    const activeEl = document.querySelector(`.wizard-step[data-step="${step}"]`);
+    gsap.fromTo(activeEl, { opacity: 0, x: direction * 24 }, { opacity: 1, x: 0, duration: 0.28, ease: "power2.out" });
+  }
+}
+
+document.getElementById("btn-wiz-prev").addEventListener("click", () => {
+  if (wizardStep > 1) renderWizardStep(wizardStep - 1, -1);
+});
+
+document.getElementById("btn-wiz-next").addEventListener("click", async () => {
+  if (wizardStep === 1) {
+    const name = document.getElementById("wiz-name").value.trim();
+    if (!name) {
+      showToast("Inserisci il tuo nome per continuare");
+      return;
+    }
+  }
+  if (wizardStep === 4 && !validateWizardGoalTarget()) {
+    showToast("Controlla il peso obiettivo prima di continuare");
+    return;
+  }
+  if (wizardStep < 5) {
+    renderWizardStep(wizardStep + 1, 1);
+    return;
+  }
+  await completeWizardAndSave();
+});
+
+async function completeWizardAndSave() {
+  showOnlyScreen("reveal-screen");
+  document.getElementById("reveal-loading").classList.remove("hidden");
+  document.getElementById("reveal-content").classList.add("hidden");
+
+  const name = document.getElementById("wiz-name").value.trim().slice(0, 60);
+  const sex = document.getElementById("wiz-sex").value === "M" ? "M" : "F";
+  const age = clamp(Number(document.getElementById("wiz-age").value), 14, 100);
+  const height = clamp(Number(document.getElementById("wiz-height").value), 120, 230);
+  const startWeight = clamp(Number(document.getElementById("wiz-weight").value), 25, 300);
+  const work = document.querySelector('input[name="wiz-work"]:checked').value;
+  const training = Number(document.getElementById("wiz-training").value);
+  const habits = Array.from(selectedHabits);
+  const mealsCount = [3, 4, 5].includes(wizardMealsCount) ? wizardMealsCount : 5;
+  const goalEl = document.querySelector('input[name="wiz-goal"]:checked');
+  const goal = goalEl ? goalEl.value : "maintain";
+  const targetWeight = clamp(Number(document.getElementById("wiz-target-weight").value), 25, 300);
+  const scheduleType = document.querySelector('input[name="wiz-schedule"]:checked').value;
+  const shiftLabels = {
+    mattina: document.getElementById("shift-label-mattina").value.trim() || "Mattina (06:00–14:00)",
+    pomeriggio: document.getElementById("shift-label-pomeriggio").value.trim() || "Pomeriggio (14:00–22:00)",
+    sera: document.getElementById("shift-label-sera").value.trim() || "Sera (16:00–24:00)"
+  };
+
+  const todayKey = getTodayKey();
+  const cycle = (userProfile && userProfile.currentCycle) || buildDefaultCycle(todayKey);
+
+  const draftProfile = {
+    name,
+    sex,
+    age,
+    height,
+    startWeight,
+    work,
+    training,
+    habits,
+    mealsCount,
+    goal,
+    targetWeight,
+    scheduleType,
+    shiftLabels,
+    includeFastFood: habits.includes("fastfood"),
+    shift: scheduleType === "shifts" ? "mattina" : "fixed",
+    selectedOpt: (userProfile && userProfile.selectedOpt) || {},
+    customMealTimes: (userProfile && userProfile.customMealTimes) || {},
+    currentCycle: cycle,
+    schemaVersion: 3
+  };
+
+  // Crea nuovo piano append-only (kcalAdjustment azzerato su ricalcolo wizard)
+  activePlan = null;
+  const energy = calculateEnergyProfile(draftProfile);
+
+  const batch = writeBatch(db);
+  const newPlanRef = doc(collection(db, "users", currentUser.uid, "plans"));
+  const planPayload = {
+    createdAt: serverTimestamp(),
+    source: "wizard",
+    cycleNumber: cycle.cycleNumber || 1,
+    goal,
+    mealsCount,
+    baseTargetKcal: energy.baseTargetKcal,
+    kcalAdjustment: 0,
+    effectiveTargetKcal: energy.targetKcal,
+    macros: energy.macros,
+    bmr: energy.bmr,
+    tdee: energy.tdee,
+    bmi: energy.bmi
+  };
+  batch.set(newPlanRef, planPayload);
+
+  // Registra pesata iniziale del wizard nella subcollection weights
+  const weightDocRef = doc(db, "users", currentUser.uid, "weights", todayKey);
+  batch.set(weightDocRef, {
+    date: todayKey,
+    valueKg: startWeight,
+    note: "Peso iniziale piano",
+    updatedAt: serverTimestamp()
+  });
+
+  const statsBlock = {
+    currentStreak: (userProfile && userProfile.stats && userProfile.stats.currentStreak) || 0,
+    lastActiveDate: (userProfile && userProfile.stats && userProfile.stats.lastActiveDate) || "",
+    latestWeight: startWeight,
+    latestWeightDate: todayKey,
+    lastCheckinWeek: (userProfile && userProfile.stats && userProfile.stats.lastCheckinWeek) || ""
+  };
+
+  draftProfile.activePlanId = newPlanRef.id;
+  draftProfile.stats = statsBlock;
+
+  const userRef = doc(db, "users", currentUser.uid);
+  batch.set(userRef, draftProfile, { merge: true });
+
+  await batch.commit();
+
+  userProfile = draftProfile;
+  activePlan = { id: newPlanRef.id, ...planPayload };
+  document.getElementById("drawer-user-name").textContent = name;
+
+  setTimeout(() => {
+    document.getElementById("reveal-loading").classList.add("hidden");
+    document.getElementById("reveal-content").classList.remove("hidden");
+    document.getElementById("reveal-greeting").textContent = `Piano pronto, ${name}!`;
+    document.getElementById("reveal-summary").textContent = `Ciclo ${cycle.cycleNumber} attivo • ${mealsCount} pasti al giorno adattati ai tuoi orari.`;
+    document.getElementById("rev-bmi").textContent = energy.bmi;
+    document.getElementById("rev-tdee").textContent = `${energy.tdee} kcal`;
+    document.getElementById("rev-kcal").textContent = `${energy.targetKcal} kcal`;
+    document.getElementById("rev-pro").textContent = `${energy.macros.protein}g Proteine`;
+    document.getElementById("rev-carb").textContent = `${energy.macros.carbs}g Carbo`;
+    document.getElementById("rev-fat").textContent = `${energy.macros.fat}g Grassi`;
+    if (window.confetti) confetti({ particleCount: 70, spread: 60, origin: { y: 0.65 } });
+  }, 550);
+}
+
+document.getElementById("btn-start-app").addEventListener("click", async () => {
+  await loadWeightsFromSubcollection();
+  showOnlyScreen("app-shell");
+  selectedDateKey = getTodayKey();
+  await loadAndRenderDay(selectedDateKey);
+  renderProfileView();
+  renderGuidesView();
+  renderWeightView();
+});
+
+// ================= NAVIGAZIONE & DRAWER =================
+const drawer = document.getElementById("nav-drawer");
+const drawerOverlay = document.getElementById("drawer-overlay");
+
+function openDrawer() {
+  drawer.classList.add("open");
+  drawerOverlay.classList.remove("hidden");
+}
+
+function closeDrawer() {
+  drawer.classList.remove("open");
+  drawerOverlay.classList.add("hidden");
+}
+
+document.getElementById("btn-open-drawer").addEventListener("click", openDrawer);
+document.getElementById("btn-close-drawer").addEventListener("click", closeDrawer);
+drawerOverlay.addEventListener("click", closeDrawer);
+document.getElementById("btn-recalc-wizard").addEventListener("click", () => {
+  closeDrawer();
+  openWizard();
+});
+
+async function switchView(viewName) {
+  closeDrawer();
+  ["oggi", "calendario", "peso", "profilo", "regole"].forEach((v) => {
+    document.getElementById(`view-${v}`).classList.toggle("hidden", v !== viewName);
+  });
+  document.querySelectorAll("[data-nav]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.nav === viewName);
+  });
+
+  if (viewName === "calendario") {
+    await renderCalendarView();
+  } else if (viewName === "peso") {
+    renderWeightView();
+  } else if (viewName === "profilo") {
+    renderProfileView();
+  }
+}
+
+document.querySelectorAll("[data-nav]").forEach((btn) => {
+  btn.addEventListener("click", () => switchView(btn.dataset.nav));
+});
+
+// ================= STREAK CACHE =================
+async function initStreakCache() {
+  activeDaysSet.clear();
+  const snap = await getDocs(collection(db, "users", currentUser.uid, "dailyLogs"));
+  snap.forEach((d) => {
+    const data = d.data();
+    if ((data.adherenceScore || 0) > 0 || (data.water || 0) > 0) {
+      activeDaysSet.add(d.id);
+    }
+  });
+  updateStreakBadge();
+}
+
+function updateStreakBadge() {
+  let streak = 0;
+  let cursor = getTodayKey();
+  if (!activeDaysSet.has(cursor)) {
+    cursor = shiftDateKey(cursor, -1);
+  }
+  while (activeDaysSet.has(cursor)) {
+    streak += 1;
+    cursor = shiftDateKey(cursor, -1);
+  }
+  document.getElementById("streak-badge").textContent = `🔥 ${streak}g`;
+  return streak;
+}
+
+// ================= VISTA OGGI & ORARI FLESSIBILI =================
+document.getElementById("btn-prev-day").addEventListener("click", async () => {
+  selectedDateKey = shiftDateKey(selectedDateKey, -1);
+  await loadAndRenderDay(selectedDateKey, -1);
+});
+
+document.getElementById("btn-next-day").addEventListener("click", async () => {
+  selectedDateKey = shiftDateKey(selectedDateKey, 1);
+  await loadAndRenderDay(selectedDateKey, 1);
+});
+
+document.getElementById("btn-today").addEventListener("click", async () => {
+  selectedDateKey = getTodayKey();
+  await loadAndRenderDay(selectedDateKey, 0);
+});
+
+async function loadAndRenderDay(dateKey, slideDir = 0) {
+  const ref = doc(db, "users", currentUser.uid, "dailyLogs", dateKey);
+  const snap = await getDoc(ref);
+  currentDayLog = snap.exists() ? snap.data() : {
+    meals: {},
+    water: 0,
+    energy: "",
+    dayType: resolveEffectiveDayType(userProfile, null)
+  };
+
+  renderDayHeader(dateKey);
+  renderDayTypeSelector(dateKey);
+  renderMealsAndTrackers(dateKey, slideDir);
+}
+
+function renderDayHeader(dateKey) {
+  document.getElementById("current-date-label").textContent = formatReadableDate(dateKey);
+  document.getElementById("btn-today").classList.toggle("hidden", dateKey === getTodayKey());
+  const cycle = userProfile.currentCycle || buildDefaultCycle();
+  const weekIdx = getCycleWeekIndex(cycle, dateKey);
+  document.getElementById("header-subtitle").textContent = `Ciclo ${cycle.cycleNumber} • Sett. ${weekIdx}/4`;
+}
+
+function getAvailableDayTypes() {
+  if (userProfile.scheduleType === "shifts") {
+    return [
+      { id: "mattina", label: "🌅 Mattina" },
+      { id: "pomeriggio", label: "☀️ Pomeriggio" },
+      { id: "sera", label: "🌙 Sera" },
+      { id: "rest", label: "🛋️ Riposo / Festivo" }
+    ];
+  }
+  return [
+    { id: "fixed", label: "🏢 Standard" },
+    { id: "smart", label: "🏠 Smart" },
+    { id: "rest", label: "🛋️ Riposo / Festivo" }
+  ];
+}
+
+function renderDayTypeSelector(dateKey) {
+  const container = document.getElementById("day-type-pills");
+  const currentType = resolveEffectiveDayType(userProfile, currentDayLog);
+  container.innerHTML = "";
+
+  getAvailableDayTypes().forEach((dt) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `shift-pill-btn ${currentType === dt.id ? "active" : ""}`;
+    btn.textContent = dt.label;
+    btn.addEventListener("click", async () => {
+      currentDayLog.dayType = dt.id;
+      if (dateKey === getTodayKey() && userProfile.scheduleType === "shifts") {
+        userProfile.shift = dt.id;
+        await updateDoc(doc(db, "users", currentUser.uid), { shift: dt.id });
+      }
+      await persistDayLog(dateKey);
+      renderDayTypeSelector(dateKey);
+      renderMealsAndTrackers(dateKey, 0);
+    });
+    container.appendChild(btn);
+  });
+}
+
+function renderMealsAndTrackers(dateKey, slideDir = 0) {
+  const energy = calculateEnergyProfile(userProfile);
+  const mealsList = buildMealsForProfile(userProfile, energy, currentDayLog);
+  const container = document.getElementById("meals-container");
+  container.innerHTML = "";
+
+  mealsList.forEach((meal) => {
+    const logEntry = (currentDayLog.meals && currentDayLog.meals[meal.id]) || { status: "", note: "" };
+    const selectedOptIdx = (userProfile.selectedOpt && userProfile.selectedOpt[meal.id]) || 0;
+    const safeOptIdx = selectedOptIdx < meal.options.length ? selectedOptIdx : 0;
+    const activeOption = meal.options[safeOptIdx];
+
+    const card = document.createElement("article");
+    card.className = `meal-card ${logEntry.status ? `status-${logEntry.status}` : ""}`;
+
+    const optsHtml = meal.options.map((opt, idx) =>
+      `<button type="button" class="opt-btn ${idx === safeOptIdx ? "active" : ""}" data-opt="${idx}">${opt.label}</button>`
+    ).join("");
+
+    const itemsHtml = activeOption.items.map((item) => `<li>${item}</li>`).join("");
+
+    card.innerHTML = `
+      <div class="meal-top">
+        <div>
+          <div class="meal-time-row">
+            <span class="meal-time">🕒 ${meal.time}</span>
+            <button type="button" class="time-edit-btn" title="Sposta orario pasto">Sposta</button>
+          </div>
+          <div class="time-editor-inline hidden">
+            <input type="time" class="time-input-sm" value="${meal.time}" />
+            <button type="button" class="btn btn-primary btn-xs btn-save-time">OK</button>
+          </div>
+          <h3 class="meal-title">${meal.name}</h3>
+        </div>
+        <span class="meal-kcal">~${meal.kcal} kcal</span>
+      </div>
+
+      <div class="meal-opts">${optsHtml}</div>
+      <ul class="meal-items">${itemsHtml}</ul>
+
+      <div class="meal-actions">
+        <button type="button" class="state-btn ${logEntry.status === "planned" ? "active-planned" : ""}" data-state="planned">✅ Da piano</button>
+        <button type="button" class="state-btn ${logEntry.status === "variant" ? "active-variant" : ""}" data-state="variant">🔄 Variante</button>
+        <button type="button" class="state-btn ${logEntry.status === "skipped" ? "active-skipped" : ""}" data-state="skipped">⏭️ Saltato</button>
+      </div>
+
+      <div class="variant-box ${logEntry.status === "variant" ? "" : "hidden"}">
+        <input type="text" class="input variant-input" maxlength="160" placeholder="Cosa hai mangiato al posto del piano?" value="${(logEntry.note || "").replace(/"/g, """)}" />
+        <div class="variant-status-row">
+          <span class="variant-saved-tag">${navigator.onLine ? "Salvato ✓" : "Salvato offline ☁️"}</span>
+        </div>
+      </div>
+    `;
+
+    // Spostamento libero orario pasto (US-10)
+    const editBtn = card.querySelector(".time-edit-btn");
+    const editorRow = card.querySelector(".time-editor-inline");
+    const timeInput = card.querySelector(".time-input-sm");
+    editBtn.addEventListener("click", () => editorRow.classList.toggle("hidden"));
+
+    card.querySelector(".btn-save-time").addEventListener("click", async () => {
+      const newTime = timeInput.value;
+      if (!isValidTimeFormat(newTime)) {
+        showToast("Formato orario non valido");
+        return;
+      }
+      currentDayLog.mealTimesOverride = { ...(currentDayLog.mealTimesOverride || {}), [meal.id]: newTime };
+      userProfile.customMealTimes = { ...(userProfile.customMealTimes || {}), [meal.id]: newTime };
+      await Promise.all([
+        persistDayLog(dateKey),
+        updateDoc(doc(db, "users", currentUser.uid), { customMealTimes: userProfile.customMealTimes })
+      ]);
+      renderMealsAndTrackers(dateKey, 0);
+      renderProfileView();
+      showToast(`Orario ${meal.name} spostato alle ${newTime}`);
+    });
+
+    // Switch opzione pasto
+    card.querySelectorAll(".opt-btn").forEach((ob) => {
+      ob.addEventListener("click", async () => {
+        const idx = Number(ob.dataset.opt);
+        userProfile.selectedOpt = { ...(userProfile.selectedOpt || {}), [meal.id]: idx };
+        await updateDoc(doc(db, "users", currentUser.uid), { selectedOpt: userProfile.selectedOpt });
+        renderMealsAndTrackers(dateKey, 0);
+      });
+    });
+
+    // 3 Stati pasto
+    card.querySelectorAll(".state-btn").forEach((sb) => {
+      sb.addEventListener("click", async () => {
+        const chosen = sb.dataset.state;
+        const prev = logEntry.status;
+        const nextStatus = prev === chosen ? "" : chosen;
+
+        currentDayLog.meals = currentDayLog.meals || {};
+        currentDayLog.meals[meal.id] = {
+          status: nextStatus,
+          note: logEntry.note || ""
+        };
+
+        await persistDayLog(dateKey, true);
+        renderMealsAndTrackers(dateKey, 0);
+      });
+    });
+
+    // Nota variante con debounce + feedback offline/online
+    const varInput = card.querySelector(".variant-input");
+    const statusTag = card.querySelector(".variant-saved-tag");
+    varInput.addEventListener("input", () => {
+      statusTag.textContent = "Salvataggio...";
+      statusTag.className = "variant-saved-tag saving";
+      clearTimeout(noteSaveTimers[meal.id]);
+      noteSaveTimers[meal.id] = setTimeout(async () => {
+        currentDayLog.meals = currentDayLog.meals || {};
+        currentDayLog.meals[meal.id] = {
+          status: "variant",
+          note: varInput.value.trim()
+        };
+        await persistDayLog(dateKey);
+        if (navigator.onLine) {
+          statusTag.textContent = "Salvato ✓";
+          statusTag.className = "variant-saved-tag";
+        } else {
+          statusTag.textContent = "In attesa di rete ☁️";
+          statusTag.className = "variant-saved-tag offline";
+        }
+      }, 650);
+    });
+
+    container.appendChild(card);
+  });
+
+  // Aggiorna aderenza e tracker
+  const adh = computeWeightedAdherence(mealsList, currentDayLog.meals);
+  document.getElementById("adherence-pct").textContent = `${adh.pct}%`;
+  document.getElementById("adherence-detail").textContent = `${adh.loggedCount} / ${adh.totalCount} pasti registrati`;
+  document.getElementById("adherence-bar").style.width = `${adh.pct}%`;
+
+  const water = Number(currentDayLog.water) || 0;
+  document.getElementById("water-label").textContent = `${water} / 8 bicchieri`;
+  document.getElementById("water-bar").style.width = `${Math.min(100, (water / 8) * 100)}%`;
+
+  document.querySelectorAll("#energy-pills .energy-btn").forEach((eb) => {
+    eb.classList.toggle("active", eb.dataset.energy === (currentDayLog.energy || ""));
+  });
+
+  if (window.gsap && slideDir !== 0) {
+    gsap.fromTo(container, { opacity: 0, x: slideDir * 20 }, { opacity: 1, x: 0, duration: 0.25 });
+  }
+}
+
+async function persistDayLog(dateKey, celebrateIfComplete = false) {
+  const energy = calculateEnergyProfile(userProfile);
+  const snapshotCount = currentDayLog.mealsCountSnapshot || Number(userProfile.mealsCount) || 5;
+  currentDayLog.mealsCountSnapshot = snapshotCount;
+
+  const mealsList = buildMealsForProfile(userProfile, energy, currentDayLog);
+  const adh = computeWeightedAdherence(mealsList, currentDayLog.meals);
+
+  const payload = {
+    dayType: resolveEffectiveDayType(userProfile, currentDayLog),
+    meals: currentDayLog.meals || {},
+    water: clamp(Number(currentDayLog.water) || 0, 0, 30),
+    energy: ["", "low", "mid", "high"].includes(currentDayLog.energy) ? currentDayLog.energy : "",
+    mealsCountSnapshot: snapshotCount,
+    adherenceScore: adh.pct,
+    planId: userProfile.activePlanId || "",
+    updatedAt: serverTimestamp()
+  };
+
+  if (currentDayLog.mealTimesOverride) {
+    payload.mealTimesOverride = currentDayLog.mealTimesOverride;
+  }
+
+  await setDoc(doc(db, "users", currentUser.uid, "dailyLogs", dateKey), payload, { merge: true });
+
+  if (adh.pct > 0 || payload.water > 0) {
+    activeDaysSet.add(dateKey);
+  } else {
+    activeDaysSet.delete(dateKey);
+  }
+  const streak = updateStreakBadge();
+
+  if (celebrateIfComplete && adh.loggedCount === adh.totalCount && adh.pct >= 80 && window.confetti) {
+    confetti({ particleCount: 55, spread: 55, origin: { y: 0.7 } });
+  }
+
+  if (userProfile.stats) {
+    userProfile.stats.currentStreak = streak;
+    if (adh.pct > 0) userProfile.stats.lastActiveDate = dateKey;
+  }
+}
+
+// Tracker acqua & energia
+document.getElementById("btn-water-minus").addEventListener("click", async () => {
+  currentDayLog.water = Math.max(0, (Number(currentDayLog.water) || 0) - 1);
+  await persistDayLog(selectedDateKey);
+  renderMealsAndTrackers(selectedDateKey, 0);
+});
+
+document.getElementById("btn-water-plus").addEventListener("click", async () => {
+  currentDayLog.water = Math.min(30, (Number(currentDayLog.water) || 0) + 1);
+  await persistDayLog(selectedDateKey);
+  renderMealsAndTrackers(selectedDateKey, 0);
+});
+
+document.querySelectorAll("#energy-pills .energy-btn").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    const val = btn.dataset.energy;
+    currentDayLog.energy = currentDayLog.energy === val ? "" : val;
+    await persistDayLog(selectedDateKey);
+    renderMealsAndTrackers(selectedDateKey, 0);
+  });
+});
+
+// ================= VISTA CALENDARIO & CICLO 4 SETTIMANE (US-10b) =================
+async function renderCalendarView() {
+  const cycle = userProfile.currentCycle || buildDefaultCycle();
+  const todayKey = getTodayKey();
+  const currentWeek = getCycleWeekIndex(cycle, todayKey);
+
+  document.getElementById("cycle-number-badge").textContent = `Ciclo ${cycle.cycleNumber} • 4 Settimane`;
+  document.getElementById("cycle-range-title").textContent = `${formatReadableDate(cycle.startDate)} → ${formatReadableDate(cycle.endDate)}`;
+  document.getElementById("cycle-week-badge").textContent = `Settimana ${currentWeek}/4`;
+
+  // Carica log del ciclo
+  const logsMap = new Map();
+  const snap = await getDocs(collection(db, "users", currentUser.uid, "dailyLogs"));
+  snap.forEach((d) => logsMap.set(d.id, d.data()));
+
+  const container = document.getElementById("calendar-weeks-container");
+  container.innerHTML = "";
+
+  const dowNames = ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"];
+
+  for (let w = 0; w < 4; w++) {
+    const weekCard = document.createElement("div");
+    weekCard.className = "cal-week-card";
+    weekCard.innerHTML = `
+      <div class="cal-week-header">
+        <strong>Settimana ${w + 1}</strong>
+        <span class="badge-soft">Check-in giorno ${(w + 1) * 7}</span>
+      </div>
+      <div class="cal-days-grid"></div>
+    `;
+
+    const grid = weekCard.querySelector(".cal-days-grid");
+    for (let d = 0; d < 7; d++) {
+      const offset = (w * 7) + d;
+      const dKey = shiftDateKey(cycle.startDate, offset);
+      const [yy, mm, dd] = dKey.split("-").map(Number);
+      const dt = new Date(yy, mm - 1, dd);
+      const log = logsMap.get(dKey);
+      const adh = log && typeof log.adherenceScore === "number" ? log.adherenceScore : null;
+      const dType = log && log.dayType ? log.dayType : "";
+
+      const cell = document.createElement("button");
+      cell.type = "button";
+      cell.className = "cal-day-cell";
+      if (dKey === todayKey) cell.classList.add("today");
+      if (dKey === selectedCalendarDate) cell.classList.add("selected");
+      if (adh !== null && adh >= 80) cell.classList.add("adh-high");
+      else if (adh !== null && adh >= 50) cell.classList.add("adh-mid");
+      if (dType === "rest") cell.classList.add("is-rest");
+
+      const tagText = d === 6 ? "⚖️" : dType === "rest" ? "Rip" : adh !== null && adh > 0 ? `${adh}%` : "·";
+
+      cell.innerHTML = `
+        <span class="cal-dow">${dowNames[dt.getDay()]}</span>
+        <span class="cal-num">${dd}</span>
+        <span class="cal-tag">${tagText}</span>
+      `;
+
+      cell.addEventListener("click", () => {
+        selectedCalendarDate = dKey;
+        renderCalendarView();
+        openCalendarDayDetail(dKey, logsMap.get(dKey));
+      });
+
+      grid.appendChild(cell);
+    }
+
+    container.appendChild(weekCard);
+  }
+
+  openCalendarDayDetail(selectedCalendarDate, logsMap.get(selectedCalendarDate));
+}
+
+function openCalendarDayDetail(dateKey, logData) {
+  const detailBox = document.getElementById("calendar-day-detail");
+  detailBox.classList.remove("hidden");
+  document.getElementById("cal-detail-date").textContent = `${formatReadableDate(dateKey)} (${dateKey})`;
+
+  const adh = logData && typeof logData.adherenceScore === "number" ? `${logData.adherenceScore}% aderenza` : "Giornata da completare";
+  document.getElementById("cal-detail-status").textContent = adh;
+
+  const currentType = resolveEffectiveDayType(userProfile, logData);
+  const selector = document.getElementById("cal-daytype-selector");
+  selector.innerHTML = "";
+
+  getAvailableDayTypes().forEach((dt) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `shift-pill-btn ${currentType === dt.id ? "active" : ""}`;
+    btn.textContent = dt.label;
+    btn.addEventListener("click", async () => {
+      await setDoc(doc(db, "users", currentUser.uid, "dailyLogs", dateKey), {
+        dayType: dt.id,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+      showToast(`Giornata ${dateKey} impostata su: ${dt.label}`);
+      await renderCalendarView();
+    });
+    selector.appendChild(btn);
+  });
+
+  document.getElementById("btn-open-cal-day").onclick = async () => {
+    selectedDateKey = dateKey;
+    await switchView("oggi");
+    await loadAndRenderDay(dateKey, 0);
+  };
+}
+
+// ================= PESO & CHECK-IN SETTIMANALE (US-09) =================
+async function loadWeightsFromSubcollection() {
+  const q = query(collection(db, "users", currentUser.uid, "weights"), orderBy("date", "desc"), limit(20));
+  const snap = await getDocs(q);
+  weightsList = [];
+  snap.forEach((d) => weightsList.push(d.data()));
+}
+
+async function loadLatestCheckin() {
+  const weekId = getISOWeekId();
+  const snap = await getDoc(doc(db, "users", currentUser.uid, "checkins", weekId));
+  latestCheckin = snap.exists() ? snap.data() : null;
+}
+
+function renderWeightView() {
+  const currentW = weightsList.length > 0 ? weightsList[0].valueKg : Number(userProfile.startWeight);
+  const startW = Number(userProfile.startWeight);
+  const targetW = Number(userProfile.targetWeight);
+
+  document.getElementById("weight-current").textContent = `${currentW.toFixed(1)} kg`;
+  document.getElementById("weight-target").textContent = `${targetW.toFixed(1)} kg`;
+
+  const totalDiff = Math.abs(targetW - startW);
+  const doneDiff = Math.abs(currentW - startW);
+  const pct = totalDiff > 0 ? clamp(Math.round((doneDiff / totalDiff) * 100), 0, 100) : 100;
+  document.getElementById("weight-progress-bar").style.width = `${pct}%`;
+
+  const listEl = document.getElementById("weight-history-list");
+  listEl.innerHTML = "";
+  if (weightsList.length === 0) {
+    listEl.innerHTML = `<li><span>Nessuna pesata registrata</span></li>`;
+  } else {
+    weightsList.forEach((w) => {
+      const li = document.createElement("li");
+      li.innerHTML = `
+        <div>
+          <strong>${formatReadableDate(w.date)}</strong>
+          ${w.note ? `<span class="weight-note-sub">${w.note}</span>` : ""}
+        </div>
+        <strong>${Number(w.valueKg).toFixed(1)} kg</strong>
+      `;
+      listEl.appendChild(li);
+    });
+  }
+
+  renderCheckinCard();
+}
+
+// Edge Case 2: Pesate multiple nella stessa data con conferma sovrascrittura
+document.getElementById("weight-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const valRaw = Number(document.getElementById("weight-input").value);
+  const note = document.getElementById("weight-note-input").value.trim().slice(0, 200);
+  if (!valRaw || valRaw < 25 || valRaw > 300) {
+    showToast("Inserisci un peso valido tra 25 e 300 kg");
+    return;
+  }
+
+  const todayKey = getTodayKey();
+  const existingToday = weightsList.find((w) => w.date === todayKey);
+
+  if (existingToday) {
+    pendingOverwriteWeight = { date: todayKey, valueKg: +valRaw.toFixed(1), note };
+    document.getElementById("weight-overwrite-text").textContent =
+      `Hai già registrato ${existingToday.valueKg} kg oggi. Vuoi sostituirlo con ${pendingOverwriteWeight.valueKg} kg?`;
+    document.getElementById("weight-overwrite-box").classList.remove("hidden");
+    return;
+  }
+
+  await saveWeightEntry(todayKey, +valRaw.toFixed(1), note);
+});
+
+document.getElementById("btn-confirm-overwrite").addEventListener("click", async () => {
+  if (!pendingOverwriteWeight) return;
+  const { date, valueKg, note } = pendingOverwriteWeight;
+  pendingOverwriteWeight = null;
+  document.getElementById("weight-overwrite-box").classList.add("hidden");
+  await saveWeightEntry(date, valueKg, note);
+});
+
+document.getElementById("btn-cancel-overwrite").addEventListener("click", () => {
+  pendingOverwriteWeight = null;
+  document.getElementById("weight-overwrite-box").classList.add("hidden");
+});
+
+async function saveWeightEntry(dateKey, valueKg, note) {
+  await setDoc(doc(db, "users", currentUser.uid, "weights", dateKey), {
+    date: dateKey,
+    valueKg,
+    note,
+    updatedAt: serverTimestamp()
+  });
+
+  if (userProfile.stats) {
+    userProfile.stats.latestWeight = valueKg;
+    userProfile.stats.latestWeightDate = dateKey;
+    await updateDoc(doc(db, "users", currentUser.uid), { stats: userProfile.stats });
+  }
+
+  document.getElementById("weight-input").value = "";
+  document.getElementById("weight-note-input").value = "";
+  await loadWeightsFromSubcollection();
+  renderWeightView();
+  showToast(`Peso salvato: ${valueKg.toFixed(1)} kg`);
+}
+
+// Logica Check-in Settimanale (US-09)
+function renderCheckinCard() {
+  const weekId = getISOWeekId();
+  document.getElementById("checkin-week-tag").textContent = weekId;
+
+  const statsRow = document.getElementById("checkin-stats-row");
+  const actionsEl = document.getElementById("checkin-actions");
+  const titleEl = document.getElementById("checkin-title");
+  const descEl = document.getElementById("checkin-desc");
+
+  if (!latestCheckin) {
+    titleEl.textContent = "Valutazione Settimanale Pronta";
+    descEl.textContent = "Incrociamo l'aderenza degli ultimi 14 giorni e la bilancia per decidere se mantenere o ritoccare le calorie.";
+    statsRow.classList.add("hidden");
+    actionsEl.innerHTML = `<button type="button" id="btn-run-checkin" class="btn btn-primary btn-full">Analizza settimana adesso</button>`;
+    document.getElementById("btn-run-checkin").onclick = evaluateWeeklyCheckin;
+    return;
+  }
+
+  statsRow.classList.remove("hidden");
+  document.getElementById("checkin-adh-val").textContent = `${latestCheckin.avgAdherence}%`;
+  const sign = latestCheckin.weightDeltaKg > 0 ? "+" : "";
+  document.getElementById("checkin-delta-val").textContent = `${sign}${latestCheckin.weightDeltaKg.toFixed(1)} kg`;
+  const propSign = latestCheckin.proposedKcalDelta > 0 ? "+" : "";
+  document.getElementById("checkin-prop-val").textContent = `${propSign}${latestCheckin.proposedKcalDelta} kcal`;
+
+  if (latestCheckin.outcome === "low_adherence") {
+    titleEl.textContent = "Priorità: stabilizzare la costanza";
+    descEl.textContent = `Aderenza media al ${latestCheckin.avgAdherence}% (< 70%). Non modifichiamo le calorie: concentriamoci sulla regolarità questa settimana.`;
+    actionsEl.innerHTML = `<span class="badge-soft">Check-in completato per ${weekId}</span>`;
+  } else if (latestCheckin.outcome === "on_track") {
+    titleEl.textContent = "Ottimo ritmo, continua così!";
+    descEl.textContent = "Aderenza solida e andamento del peso in linea con il tuo obiettivo. Confermiamo le calorie attuali.";
+    actionsEl.innerHTML = `<span class="badge-soft">Check-in completato per ${weekId}</span>`;
+  } else {
+    titleEl.textContent = "Peso stabile da 2 settimane";
+    descEl.textContent = `Con un'aderenza del ${latestCheckin.avgAdherence}%, proponiamo un micro-aggiustamento di ${propSign}${latestCheckin.proposedKcalDelta} kcal al giorno.`;
+
+    if (latestCheckin.decision === "pending") {
+      actionsEl.innerHTML = `
+        <button type="button" id="btn-accept-checkin" class="btn btn-primary">Applica ${propSign}${latestCheckin.proposedKcalDelta} kcal</button>
+        <button type="button" id="btn-dismiss-checkin" class="btn btn-outline">Mantieni invariato</button>
+      `;
+      document.getElementById("btn-accept-checkin").onclick = () => resolveCheckinDecision("accepted");
+      document.getElementById("btn-dismiss-checkin").onclick = () => resolveCheckinDecision("dismissed");
+    } else {
+      const label = latestCheckin.decision === "accepted" ? "Aggiustamento applicato ✓" : "Mantenuto piano attuale";
+      actionsEl.innerHTML = `<span class="badge-soft">${label}</span>`;
+    }
+  }
+}
+
+async function evaluateWeeklyCheckin() {
+  const weekId = getISOWeekId();
+  const todayKey = getTodayKey();
+  const cutoff14 = shiftDateKey(todayKey, -14);
+
+  // Calcola media aderenza ultimi 14 giorni
+  const logsSnap = await getDocs(collection(db, "users", currentUser.uid, "dailyLogs"));
+  let sumAdh = 0;
+  let countDays = 0;
+  logsSnap.forEach((d) => {
+    if (d.id >= cutoff14 && d.id <= todayKey) {
+      const sc = d.data().adherenceScore;
+      if (typeof sc === "number" && sc > 0) {
+        sumAdh += sc;
+        countDays += 1;
+      }
+    }
+  });
+  const avgAdherence = countDays > 0 ? Math.round(sumAdh / countDays) : 0;
+
+  // Finestra peso 14 giorni
+  const recentWeights = weightsList.filter((w) => w.date >= cutoff14).sort((a, b) => a.date.localeCompare(b.date));
+  const weightEndKg = weightsList.length > 0 ? weightsList[0].valueKg : Number(userProfile.startWeight);
+  const weightStartKg = recentWeights.length >= 2 ? recentWeights[0].valueKg : Number(userProfile.startWeight);
+  const weightDeltaKg = +(weightEndKg - weightStartKg).toFixed(2);
+
+  let outcome = "on_track";
+  let proposedKcalDelta = 0;
+  let decision = "not_applicable";
+
+  if (avgAdherence < 70) {
+    outcome = "low_adherence";
+  } else if (recentWeights.length >= 2 && Math.abs(weightDeltaKg) < 0.25 && userProfile.goal !== "maintain") {
+    outcome = "stalled_propose_adjust";
+    proposedKcalDelta = userProfile.goal === "bulk" ? 150 : -150;
+    decision = "pending";
+  }
+
+  const cycle = userProfile.currentCycle || buildDefaultCycle();
+  const checkinPayload = {
+    weekId,
+    cycleNumber: cycle.cycleNumber || 1,
+    cycleWeekIndex: getCycleWeekIndex(cycle, todayKey),
+    evaluatedAt: serverTimestamp(),
+    avgAdherence,
+    weightStartKg,
+    weightEndKg,
+    weightDeltaKg,
+    outcome,
+    proposedKcalDelta,
+    decision
+  };
+
+  await setDoc(doc(db, "users", currentUser.uid, "checkins", weekId), checkinPayload);
+  latestCheckin = checkinPayload;
+  renderCheckinCard();
+}
+
+async function resolveCheckinDecision(decision) {
+  if (!latestCheckin || latestCheckin.decision !== "pending") return;
+  const weekId = latestCheckin.weekId;
+
+  // Update blindato: modifica esclusivamente 'decision'
+  await updateDoc(doc(db, "users", currentUser.uid, "checkins", weekId), { decision });
+  latestCheckin.decision = decision;
+
+  if (decision === "accepted" && latestCheckin.proposedKcalDelta !== 0) {
+    const prevAdj = activePlan && typeof activePlan.kcalAdjustment === "number" ? activePlan.kcalAdjustment : 0;
+    const newAdj = clamp(prevAdj + latestCheckin.proposedKcalDelta, -1000, 1000);
+    const baseEnergy = calculateEnergyProfile(userProfile);
+    const newEffective = clamp(baseEnergy.baseTargetKcal + newAdj, 900, 6000);
+
+    const newPlanRef = doc(collection(db, "users", currentUser.uid, "plans"));
+    const planPayload = {
+      createdAt: serverTimestamp(),
+      source: "checkin_adjust",
+      cycleNumber: latestCheckin.cycleNumber || 1,
+      goal: userProfile.goal,
+      mealsCount: Number(userProfile.mealsCount) || 5,
+      baseTargetKcal: baseEnergy.baseTargetKcal,
+      kcalAdjustment: newAdj,
+      effectiveTargetKcal: newEffective,
+      macros: baseEnergy.macros,
+      bmr: baseEnergy.bmr,
+      tdee: baseEnergy.tdee,
+      bmi: baseEnergy.bmi
+    };
+
+    const batch = writeBatch(db);
+    batch.set(newPlanRef, planPayload);
+    batch.update(doc(db, "users", currentUser.uid), { activePlanId: newPlanRef.id });
+    await batch.commit();
+
+    activePlan = { id: newPlanRef.id, ...planPayload };
+    userProfile.activePlanId = newPlanRef.id;
+    renderProfileView();
+    showToast(`Piano aggiornato (${latestCheckin.proposedKcalDelta > 0 ? "+" : ""}${latestCheckin.proposedKcalDelta} kcal/giorno)`);
+  }
+
+  renderCheckinCard();
+}
+
+// ================= PROFILO & BOTTOM SHEET EDUCATIVO (US-07) =================
+function renderProfileView() {
+  if (!userProfile) return;
+  const energy = calculateEnergyProfile(userProfile);
+  const goalNames = {
+    cut: "Dimagrimento",
+    recomp: "Ricomposizione",
+    maintain: "Mantenimento",
+    bulk: "Aumento peso"
+  };
+
+  document.getElementById("prof-name").textContent = userProfile.name;
+  document.getElementById("prof-meta").textContent =
+    `${userProfile.age} anni • ${userProfile.height} cm • ${userProfile.mealsCount} pasti/giorno`;
+  document.getElementById("prof-goal-badge").textContent = goalNames[userProfile.goal] || "Piano";
+
+  document.getElementById("prof-bmi").textContent = energy.bmi;
+  document.getElementById("prof-bmr").textContent = `${energy.bmr}`;
+  document.getElementById("prof-tdee").textContent = `${energy.tdee}`;
+  document.getElementById("prof-kcal").textContent = `${energy.targetKcal}`;
+  document.getElementById("prof-pro").textContent = `${energy.macros.protein}g Proteine`;
+  document.getElementById("prof-carb").textContent = `${energy.macros.carbs}g Carbo`;
+  document.getElementById("prof-fat").textContent = `${energy.macros.fat}g Grassi`;
+
+  const ffToggle = document.getElementById("prof-fastfood-toggle");
+  ffToggle.checked = Boolean(userProfile.includeFastFood) || (userProfile.habits || []).includes("fastfood");
+
+  const hasCustomTimes = userProfile.customMealTimes && Object.keys(userProfile.customMealTimes).length > 0;
+  document.getElementById("btn-reset-meal-times").classList.toggle("hidden", !hasCustomTimes);
+
+  const tipsEl = document.getElementById("prof-tips-list");
+  tipsEl.innerHTML = "";
+  const habitTips = {
+    skip_meals: "Hai indicato che salti spesso i pasti: usa gli spuntini rapidi per evitare cali di energia.",
+    sweets: "Per la voglia di dolci, sfrutta la colazione dolce bilanciata invece di tagliare tutto.",
+    fastfood: "Hai l'opzione Pasto fuori attiva a pranzo e cena per gestire le uscite senza stress.",
+    evening_hunger: "Distribuisci bene le proteine tra colazione e pranzo per ridurre la fame serale.",
+    low_water: "Tieni il tracker idratazione vicino ai pasti per arrivare facilmente a 8 bicchieri.",
+    low_protein: `Il tuo target proteico giornaliero è ${energy.macros.protein}g: parti subito dalla colazione.`
+  };
+
+  const activeTips = (userProfile.habits || []).map((h) => habitTips[h]).filter(Boolean);
+  if (activeTips.length === 0) {
+    activeTips.push("Mantieni una costanza sopra l'80% durante le 4 settimane del ciclo e monitora il peso ogni settimana.");
+  }
+  activeTips.forEach((t) => {
+    const li = document.createElement("li");
+    li.textContent = t;
+    tipsEl.appendChild(li);
+  });
+}
+
+document.getElementById("prof-fastfood-toggle").addEventListener("change", async (e) => {
+  const enabled = e.target.checked;
+  userProfile.includeFastFood = enabled;
+  const habitsSet = new Set(userProfile.habits || []);
+  if (enabled) habitsSet.add("fastfood");
+  else habitsSet.delete("fastfood");
+  userProfile.habits = Array.from(habitsSet);
+
+  await updateDoc(doc(db, "users", currentUser.uid), {
+    includeFastFood: enabled,
+    habits: userProfile.habits
+  });
+  renderMealsAndTrackers(selectedDateKey, 0);
+  renderGuidesView();
+  showToast(enabled ? "Opzione Pasto fuori attivata" : "Opzione Pasto fuori disattivata");
+});
+
+document.getElementById("btn-reset-meal-times").addEventListener("click", async () => {
+  userProfile.customMealTimes = {};
+  delete currentDayLog.mealTimesOverride;
+  await Promise.all([
+    updateDoc(doc(db, "users", currentUser.uid), { customMealTimes: {} }),
+    persistDayLog(selectedDateKey)
+  ]);
+  renderProfileView();
+  renderMealsAndTrackers(selectedDateKey, 0);
+  showToast("Orari dei pasti ripristinati ai valori consigliati");
+});
+
+// Bottom Sheet Educativo (US-07 & US-08)
+const sheetOverlay = document.getElementById("sheet-overlay");
+const bottomSheet = document.getElementById("edu-bottom-sheet");
+
+function openBottomSheet(badge, title, blocks) {
+  document.getElementById("sheet-badge").textContent = badge;
+  document.getElementById("sheet-title").textContent = title;
+  const body = document.getElementById("sheet-body");
+  body.innerHTML = blocks.map((b) => `
+    <div class="edu-block">
+      <span class="edu-block-label">${b.label}</span>
+      <p>${b.text}</p>
+    </div>
+  `).join("");
+
+  sheetOverlay.classList.remove("hidden");
+  bottomSheet.classList.remove("hidden");
+  if (window.gsap) {
+    gsap.fromTo(bottomSheet, { y: 80, opacity: 0 }, { y: 0, opacity: 1, duration: 0.25, ease: "power2.out" });
+  }
+}
+
+function closeBottomSheet() {
+  sheetOverlay.classList.add("hidden");
+  bottomSheet.classList.add("hidden");
+}
+
+document.getElementById("btn-close-sheet").addEventListener("click", closeBottomSheet);
+document.getElementById("btn-sheet-done").addEventListener("click", closeBottomSheet);
+sheetOverlay.addEventListener("click", closeBottomSheet);
+
+document.querySelectorAll("[data-metric]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const key = btn.dataset.metric;
+    const e = calculateEnergyProfile(userProfile);
+    const map = {
+      bmi: {
+        badge: "Indice di Massa Corporea",
+        title: `BMI: ${e.bmi}`,
+        blocks: [
+          { label: "Cos'è", text: "Il rapporto tra peso e altezza al quadrato. È un indicatore statistico iniziale, non distingue tra massa muscolare e massa grassa." },
+          { label: "Sul tuo profilo", text: `Con ${userProfile.height} cm e ${userProfile.startWeight} kg il tuo BMI è ${e.bmi}. Lo usiamo insieme ad attività e obiettivo per calibrare il piano.` },
+          { label: "A cosa ti serve", text: "Serve come bussola generale di salute, mentre i progressi reali li misuriamo su peso settimanale e aderenza." }
+        ]
+      },
+      bmr: {
+        badge: "Metabolismo Basale",
+        title: `BMR: ${e.bmr} kcal`,
+        blocks: [
+          { label: "Cos'è", text: "L'energia minima che il tuo corpo consuma a riposo assoluto in 24 ore per funzioni vitali (respiro, cuore, cervello)." },
+          { label: "Sul tuo profilo", text: `Stimato con la formula Mifflin-St Jeor sui tuoi dati anagrafici e fisici: ${e.bmr} kcal/giorno.` },
+          { label: "Regola pratica", text: "Non scendere mai stabilmente sotto il tuo BMR: rallenterebbe energia, recupero e costanza." }
+        ]
+      },
+      tdee: {
+        badge: "Dispendio Energetico Totale",
+        title: `TDEE: ${e.tdee} kcal`,
+        blocks: [
+          { label: "Cos'è", text: "Le calorie totali che bruci in una giornata tipo sommando BMR, movimento lavorativo (NEAT) e allenamenti." },
+          { label: "Sul tuo profilo", text: `Con lavoro '${userProfile.work}' e ${userProfile.training} allenamenti/settimana, il tuo dispendio stimato è ${e.tdee} kcal.` },
+          { label: "A cosa ti serve", text: "È il punto di equilibrio: mangiando intorno al TDEE mantieni il peso attuale." }
+        ]
+      },
+      kcal: {
+        badge: "Fabbisogno Giornaliero Piano",
+        title: `Target: ${e.targetKcal} kcal`,
+        blocks: [
+          { label: "Come nasce", text: `Parte dal tuo TDEE (${e.tdee} kcal) adattato al tuo obiettivo (${userProfile.goal})${e.kcalAdjustment ? ` più aggiustamento check-in (${e.kcalAdjustment > 0 ? "+" : ""}${e.kcalAdjustment} kcal)` : ""}.` },
+          { label: "Come usarlo", text: "Le porzioni dei tuoi pasti nella vista Oggi sono già scalate automaticamente su questo valore." }
+        ]
+      },
+      protein: {
+        badge: "Macronutriente Strutturale",
+        title: `Proteine: ${e.macros.protein} g/giorno`,
+        blocks: [
+          { label: "Ruolo nel piano", text: "Proteggono la massa magra, aumentano il senso di sazietà e stabilizzano la glicemia tra un pasto e l'altro." },
+          { label: "Dove le trovi", text: "Carne bianca, pesce, uova, yogurt greco, latticini magri, legumi e tofu distribuiti nei tuoi pasti." }
+        ]
+      },
+      carbs: {
+        badge: "Energia Primaria",
+        title: `Carboidrati: ${e.macros.carbs} g/giorno`,
+        blocks: [
+          { label: "Ruolo nel piano", text: "Sono il carburante principale per cervello, lavoro e allenamento. Non vanno demonizzati ma dosati." },
+          { label: "Dove li trovi", text: "Pasta, riso, pane, patate, avena, farro e frutta fresca." }
+        ]
+      },
+      fat: {
+        badge: "Ormoni & Assorbimento",
+        title: `Grassi: ${e.macros.fat} g/giorno`,
+        blocks: [
+          { label: "Ruolo nel piano", text: "Essenziali per equilibrio ormonale, salute cellulare e assorbimento delle vitamine liposolubili." },
+          { label: "Regola pratica", text: "Essendo molto densi (9 kcal/g), dosali con il cucchiaio (olio EVO, frutta secca) senza andare a occhio." }
+        ]
+      }
+    };
+
+    const item = map[key];
+    if (item) openBottomSheet(item.badge, item.title, item.blocks);
+  });
+});
+
+// ================= GUIDE / PILLOLE IN STRATEGIE (US-08) =================
+function getReadGuidesSet() {
+  if (!currentUser) return new Set();
+  try {
+    const raw = localStorage.getItem(`mangiatoia_guides_${currentUser.uid}`);
     const arr = raw ? JSON.parse(raw) : [];
-    return new Set(Array.isArray(arr) ? arr.filter(id => typeof id === 'string') : []);
+    return new Set(Array.isArray(arr) ? arr : []);
   } catch {
     return new Set();
   }
 }
 
-function saveReadGuidesSet(set) {
-  const key = getGuidesStorageKey();
-  if (!key) return;
-  try {
-    localStorage.setItem(key, JSON.stringify(Array.from(set)));
-  } catch {}
-}
-
-// === BOTTOM SHEET CONTROLLER (US-07 & US-08) ===
-const sheetOverlay = document.getElementById('sheet-overlay');
-const bottomSheet = document.getElementById('bottom-sheet');
-
-function openBottomSheet({ kicker, title, bodyHtml, footerHtml }) {
-  document.getElementById('sheet-kicker').textContent = kicker || '';
-  document.getElementById('sheet-title').textContent = title || '';
-  document.getElementById('sheet-body').innerHTML = bodyHtml || '';
-  const footer = document.getElementById('sheet-footer');
-  footer.innerHTML = footerHtml || '<button type="button" class="btn-primary full" id="sheet-ok-btn">Ho capito</button>';
-
-  sheetOverlay.classList.remove('hidden');
-  bottomSheet.classList.remove('hidden');
-  document.body.classList.add('sheet-open');
-
-  if (hasGsap()) {
-    window.gsap.fromTo(sheetOverlay, { opacity: 0 }, { opacity: 1, duration: 0.2 });
-    window.gsap.fromTo(bottomSheet, { y: '100%' }, { y: '0%', duration: 0.32, ease: "power3.out" });
-  }
-}
-
-function closeBottomSheet() {
-  if (bottomSheet.classList.contains('hidden')) return;
-  document.body.classList.remove('sheet-open');
-  if (hasGsap()) {
-    window.gsap.to(sheetOverlay, { opacity: 0, duration: 0.18 });
-    window.gsap.to(bottomSheet, {
-      y: '100%', duration: 0.22, ease: "power2.in",
-      onComplete: () => {
-        sheetOverlay.classList.add('hidden');
-        bottomSheet.classList.add('hidden');
-      }
-    });
-  } else {
-    sheetOverlay.classList.add('hidden');
-    bottomSheet.classList.add('hidden');
-  }
-}
-
-sheetOverlay.addEventListener('click', closeBottomSheet);
-document.getElementById('sheet-close-btn').addEventListener('click', closeBottomSheet);
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeBottomSheet(); });
-
-function openMetricSheet(metricKey) {
-  if (!userProfile) return;
-  const calc = calculateEnergyProfile(userProfile);
-  const info = getMetricEducation(metricKey, userProfile, calc);
-  if (!info) return;
-
-  const bodyHtml = `
-    <div class="edu-block">
-      <div class="edu-block-lbl">In parole semplici</div>
-      <p>${info.simple}</p>
-    </div>
-    <div class="edu-block highlight">
-      <div class="edu-block-lbl">Cosa c'è dentro per te</div>
-      <p>${info.yours}</p>
-    </div>
-    <div class="edu-block">
-      <div class="edu-block-lbl">Perché ti serve saperlo</div>
-      <p>${info.why}</p>
-    </div>
-  `;
-  openBottomSheet({ kicker: info.kicker, title: info.title, bodyHtml });
-}
-
-function openGuideSheet(guideId) {
-  const guide = GUIDES_CATALOG.find(g => g.id === guideId);
-  if (!guide) return;
-  const readSet = getReadGuidesSet();
-  const isRead = readSet.has(guide.id);
-
-  const bodyHtml = guide.blocks.map((b, idx) => `
-    <div class="edu-block ${idx === guide.blocks.length - 1 ? 'highlight' : ''}">
-      <div class="edu-block-lbl">${b.lbl}</div>
-      ${b.text ? `<p>${b.text}</p>` : ''}
-      ${b.list ? `<ul>${b.list.map(item => `<li>${item}</li>`).join('')}</ul>` : ''}
-    </div>
-  `).join('');
-
-  const footerHtml = `
-    <button type="button" class="btn-primary full" data-toggle-guide-read="${guide.id}">
-      ${isRead ? 'Letta ✓ (Segna come da leggere)' : 'Segna come letta ✓'}
-    </button>
-  `;
-  openBottomSheet({ kicker: guide.kicker, title: `${guide.icon} ${guide.title}`, bodyHtml, footerHtml });
-}
-
-// === DAILY LOGS & STREAK (IN-MEMORY CACHE) ===
-function normalizeLogData(raw) {
-  if (!raw) return { meals: {}, water: 0, energy: '' };
-  const meals = raw.meals ? { ...raw.meals } : {};
-  if (raw.done && !raw.meals) {
-    Object.keys(raw.done).forEach(k => {
-      if (raw.done[k]) meals[k] = { status: 'planned', note: '' };
-    });
-  }
-  return { meals, water: Number(raw.water) || 0, energy: raw.energy || '' };
-}
-
-function isLogActive(log) {
-  return Object.values(log.meals || {}).some(m => m && m.status) || (log.water || 0) > 0;
-}
-
-async function initStreakCache() {
+function saveReadGuideId(guideId) {
   if (!currentUser) return;
-  loggedDatesCache.clear();
-  const snap = await getDocs(collection(db, 'users', currentUser.uid, 'dailyLogs'));
-  snap.forEach(d => {
-    if (isLogActive(normalizeLogData(d.data()))) loggedDatesCache.add(d.id);
-  });
-  recalcStreakFromCache();
+  const set = getReadGuidesSet();
+  set.add(guideId);
+  localStorage.setItem(`mangiatoia_guides_${currentUser.uid}`, JSON.stringify(Array.from(set)));
 }
 
-function recalcStreakFromCache() {
-  let streak = 0;
-  const cursor = new Date();
-  if (!loggedDatesCache.has(toDateKey(cursor))) {
-    cursor.setDate(cursor.getDate() - 1);
-  }
-  while (loggedDatesCache.has(toDateKey(cursor))) {
-    streak++;
-    cursor.setDate(cursor.getDate() - 1);
-  }
-  const badge = document.getElementById('streak-badge');
-  const prevText = badge.textContent;
-  badge.textContent = `🔥 ${streak}`;
-  if (prevText !== badge.textContent) popEl(badge);
-}
-
-async function loadLogForDate(dateKey, direction = 0) {
-  activeDateKey = dateKey;
-  const logSnap = await getDoc(doc(db, 'users', currentUser.uid, 'dailyLogs', dateKey));
-  activeLog = normalizeLogData(logSnap.exists() ? logSnap.data() : null);
-  renderDateBar(direction);
-  renderTrackers();
-  renderMeals(calculateEnergyProfile(userProfile), true, direction);
-}
-
-async function saveActiveLog() {
-  if (isLogActive(activeLog)) loggedDatesCache.add(activeDateKey);
-  else loggedDatesCache.delete(activeDateKey);
-  recalcStreakFromCache();
-  await setDoc(doc(db, 'users', currentUser.uid, 'dailyLogs', activeDateKey), activeLog, { merge: true });
-}
-
-function renderDateBar(direction = 0) {
-  const lbl = document.getElementById('date-label');
-  const todayBtn = document.getElementById('date-today-btn');
-  const nextBtn = document.getElementById('date-next');
-
-  const isToday = activeDateKey === todayKey;
-  nextBtn.disabled = isToday;
-  todayBtn.classList.toggle('hidden', isToday);
-
-  if (isToday) {
-    lbl.textContent = 'Oggi';
-  } else {
-    const [y, m, d] = activeDateKey.split('-').map(Number);
-    const dt = new Date(y, m - 1, d);
-    lbl.textContent = dt.toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' });
-  }
-  if (direction !== 0 && hasGsap()) {
-    window.gsap.fromTo(lbl, { opacity: 0, x: direction * 16 }, { opacity: 1, x: 0, duration: 0.25, ease: "power2.out" });
-  }
-}
-
-function renderTrackers() {
-  const w = activeLog.water || 0;
-  document.getElementById('water-count').textContent = `${w} / 8`;
-  animateBar('#water-bar', Math.min(100, (w / 8) * 100));
-  document.querySelectorAll('.energy-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.energy === activeLog.energy);
-  });
-}
-
-// === DATE & TRACKER EVENTS ===
-document.getElementById('date-prev').addEventListener('click', () => {
-  const [y, m, d] = activeDateKey.split('-').map(Number);
-  loadLogForDate(toDateKey(new Date(y, m - 1, d - 1)), -1);
-});
-document.getElementById('date-next').addEventListener('click', () => {
-  if (activeDateKey === todayKey) return;
-  const [y, m, d] = activeDateKey.split('-').map(Number);
-  loadLogForDate(toDateKey(new Date(y, m - 1, d + 1)), 1);
-});
-document.getElementById('date-today-btn').addEventListener('click', () => loadLogForDate(todayKey, 1));
-
-document.getElementById('water-plus').addEventListener('click', async e => {
-  activeLog.water = Math.min(30, (activeLog.water || 0) + 1);
-  popEl(e.currentTarget);
-  renderTrackers();
-  await saveActiveLog();
-});
-document.getElementById('water-minus').addEventListener('click', async e => {
-  activeLog.water = Math.max(0, (activeLog.water || 0) - 1);
-  popEl(e.currentTarget);
-  renderTrackers();
-  await saveActiveLog();
-});
-document.getElementById('energy-pills').addEventListener('click', async e => {
-  const btn = e.target.closest('.energy-btn');
-  if (!btn) return;
-  activeLog.energy = activeLog.energy === btn.dataset.energy ? '' : btn.dataset.energy;
-  popEl(btn);
-  renderTrackers();
-  await saveActiveLog();
-});
-
-// === AUTH HANDLERS ===
-document.getElementById('auth-toggle-btn').addEventListener('click', () => {
-  isRegisterMode = !isRegisterMode;
-  document.getElementById('auth-title').textContent = isRegisterMode ? 'Crea Account' : 'La Mangiatoia';
-  document.getElementById('auth-submit-btn').textContent = isRegisterMode ? 'Registrati' : 'Accedi';
-  document.getElementById('auth-switch-text').textContent = isRegisterMode ? 'Hai già un account?' : 'Non hai un account?';
-  document.getElementById('auth-toggle-btn').textContent = isRegisterMode ? 'Accedi' : 'Registrati';
-  authError.style.display = 'none';
-});
-
-document.getElementById('auth-form').addEventListener('submit', async e => {
-  e.preventDefault();
-  authError.style.display = 'none';
-  try {
-    const email = document.getElementById('auth-email').value.trim();
-    const pass = document.getElementById('auth-password').value;
-    if (isRegisterMode) await createUserWithEmailAndPassword(auth, email, pass);
-    else await signInWithEmailAndPassword(auth, email, pass);
-  } catch (err) {
-    authError.textContent = 'Errore: ' + err.message;
-    authError.style.display = 'block';
-  }
-});
-
-document.getElementById('google-btn').addEventListener('click', async () => {
-  try { await signInWithPopup(auth, googleProvider); }
-  catch (err) { authError.textContent = 'Errore Google: ' + err.message; authError.style.display = 'block'; }
-});
-
-// === WIZARD SLIDERS & VALIDAZIONE STEP 4 (US-03) ===
-function syncSliderDisplays() {
-  const age = Number(document.getElementById('w-age').value);
-  const height = Number(document.getElementById('w-height').value);
-  const weight = parseFloat(document.getElementById('w-weight').value);
-  document.getElementById('val-age').textContent = age;
-  document.getElementById('val-height').textContent = height;
-  document.getElementById('val-weight').textContent = weight.toFixed(1).replace('.', ',');
-}
-
-['w-age', 'w-height', 'w-weight'].forEach(id => {
-  document.getElementById(id).addEventListener('input', syncSliderDisplays);
-});
-
-document.getElementById('sex-seg').addEventListener('click', e => {
-  const btn = e.target.closest('.seg-btn');
-  if (!btn) return;
-  document.getElementById('w-sex').value = btn.dataset.sex;
-  document.querySelectorAll('#sex-seg .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
-  popEl(btn);
-});
-
-document.getElementById('target-minus').addEventListener('click', () => {
-  const inp = document.getElementById('w-target');
-  const v = clamp((parseFloat(inp.value) || 65) - 0.5, 25, 300);
-  inp.value = v.toFixed(1);
-  validateStep4();
-});
-
-document.getElementById('target-plus').addEventListener('click', () => {
-  const inp = document.getElementById('w-target');
-  const v = clamp((parseFloat(inp.value) || 65) + 0.5, 25, 300);
-  inp.value = v.toFixed(1);
-  validateStep4();
-});
-
-document.getElementById('w-target').addEventListener('input', validateStep4);
-document.getElementById('goal-cards').addEventListener('change', validateStep4);
-
-function validateStep4() {
-  const h = Number(document.getElementById('w-height').value) || 170;
-  const w = parseFloat(document.getElementById('w-weight').value) || 65;
-  const target = parseFloat(document.getElementById('w-target').value);
-  const goal = document.querySelector('input[name="w-goal"]:checked')?.value || 'maintain';
-
-  const bmi = +(w / Math.pow(h / 100, 2)).toFixed(1);
-  const targetBmi = !isNaN(target) ? +(target / Math.pow(h / 100, 2)).toFixed(1) : bmi;
-  const minHealthyKg = Math.ceil((18.5 * Math.pow(h / 100, 2)) * 2) / 2;
-
-  // 1. Disclaimer salutistico BMI
-  const healthEl = document.getElementById('bmi-health-alert');
-  if (bmi > 35) {
-    healthEl.innerHTML = `🩺 <strong>Nota salutistica (BMI ${bmi}):</strong> il calcolo resta disponibile come riferimento, ma per un percorso dedicato e sicuro ti invitiamo a confrontarti anche con un medico o nutrizionista.`;
-    healthEl.classList.remove('hidden');
-  } else if (bmi < 16.5) {
-    healthEl.innerHTML = `🩺 <strong>Nota salutistica (BMI ${bmi}):</strong> il tuo peso è in fascia sottopeso marcata. Oltre a un piano di recupero graduale, ti suggeriamo un confronto con il tuo medico o nutrizionista.`;
-    healthEl.classList.remove('hidden');
-  } else if (bmi < 18.5 && goal === 'cut') {
-    healthEl.innerHTML = `💚 <strong>Approccio salutistico:</strong> con un BMI di ${bmi} sconsigliamo di scendere ulteriormente di peso. Ti consigliamo di orientarti sul recupero di energia e peso forma.`;
-    healthEl.classList.remove('hidden');
-  } else {
-    healthEl.classList.add('hidden');
-  }
-
-  // 2. Validazione coerenza Obiettivo vs Peso Target
-  const warnEl = document.getElementById('goal-coherence-warn');
-  let warnHtml = '';
-
-  if (!isNaN(target)) {
-    if (goal === 'bulk' && target <= w) {
-      const sug = Math.round((w + 4) * 2) / 2;
-      warnHtml = `⚠️ Hai scelto <strong>Prendere peso</strong>, ma il target (${target} kg) non è superiore al tuo peso attuale (${w} kg).
-        <div class="quick-fix-row">
-          <button type="button" class="quick-fix-btn" data-fix-target="${sug}">Imposta ${sug} kg</button>
-          <button type="button" class="quick-fix-btn" data-fix-goal="${target < w ? 'cut' : 'maintain'}">Allinea obiettivo</button>
-        </div>`;
-    } else if (goal === 'cut' && target >= w) {
-      const sug = Math.max(minHealthyKg, Math.round((w - 4) * 2) / 2);
-      warnHtml = `⚠️ Hai scelto <strong>Dimagrire</strong>, ma il target (${target} kg) non è inferiore al tuo peso attuale (${w} kg).
-        <div class="quick-fix-row">
-          <button type="button" class="quick-fix-btn" data-fix-target="${sug}">Imposta ${sug} kg</button>
-          <button type="button" class="quick-fix-btn" data-fix-goal="${target > w ? 'bulk' : 'maintain'}">Allinea obiettivo</button>
-        </div>`;
-    } else if (targetBmi < 18.5 && goal === 'cut') {
-      warnHtml = `⚠️ Il peso obiettivo inserito (${target} kg) porterebbe il BMI sotto 18,5. Per restare in fascia salutistica, prova un target da almeno <strong>${minHealthyKg} kg</strong> o scegli Mantenimento.
-        <div class="quick-fix-row">
-          <button type="button" class="quick-fix-btn" data-fix-target="${minHealthyKg}">Imposta ${minHealthyKg} kg</button>
-          <button type="button" class="quick-fix-btn" data-fix-goal="maintain">Passa a Mantenimento</button>
-        </div>`;
-    }
-  }
-
-  if (warnHtml) {
-    warnEl.innerHTML = warnHtml;
-    warnEl.classList.remove('hidden');
-  } else {
-    warnEl.classList.add('hidden');
-  }
-}
-
-const WIZARD_META = {
-  1: { title: 'Conosciamoci', sub: 'Partiamo dalle basi per stimare il tuo metabolismo.' },
-  2: { title: 'Il tuo stile di vita', sub: 'Quanto ti muovi al lavoro incide più di quanto pensi.' },
-  3: { title: 'Le tue abitudini oggi', sub: 'Capiamo dove intervenire senza stravolgerti la vita.' },
-  4: { title: 'Il tuo obiettivo', sub: 'Abbiamo analizzato i tuoi dati per guidarti nella scelta.' },
-  5: { title: 'Orari e organizzazione', sub: 'Adattiamo i pasti alla tua settimana reale.' }
-};
-
-function updateWizardUI(direction = 1) {
-  const pct = wizardStep * 20;
-  document.getElementById('wizard-step-label').textContent = `Step ${wizardStep} di 5`;
-  document.getElementById('wizard-pct').textContent = `${pct}%`;
-  animateBar('#wizard-bar', pct);
-
-  document.getElementById('wizard-svg').innerHTML = WIZARD_SVGS[wizardStep] || '';
-  document.getElementById('wizard-title').textContent = WIZARD_META[wizardStep].title;
-  document.getElementById('wizard-sub').textContent = WIZARD_META[wizardStep].sub;
-
-  let activeStepEl = null;
-  document.querySelectorAll('.wizard-step').forEach(el => {
-    const isActive = Number(el.dataset.step) === wizardStep;
-    el.classList.toggle('active', isActive);
-    if (isActive) activeStepEl = el;
-  });
-
-  document.getElementById('w-prev').classList.toggle('hidden', wizardStep === 1);
-  document.getElementById('w-next').classList.toggle('hidden', wizardStep === 5);
-  document.getElementById('w-save').classList.toggle('hidden', wizardStep !== 5);
-
-  if (wizardStep === 4) {
-    const h = Number(document.getElementById('w-height').value) || 170;
-    const w = parseFloat(document.getElementById('w-weight').value) || 65;
-    const t = document.getElementById('w-training').value;
-    const rec = getGoalRecommendation(h, w, t);
-
-    document.getElementById('goal-suggestion-box').innerHTML = `✨ <strong>Consiglio per te:</strong> ${rec.text}`;
-    document.querySelectorAll('.rec-tag').forEach(el => el.remove());
-    const recCard = document.querySelector(`[data-goal-card="${rec.goal}"]`);
-    if (recCard) {
-      const tag = document.createElement('span');
-      tag.className = 'rec-tag';
-      tag.textContent = 'Consigliato';
-      recCard.appendChild(tag);
-      if (!document.querySelector('input[name="w-goal"]:checked')) recCard.querySelector('input').checked = true;
-    }
-    if (!document.getElementById('w-target').value) {
-      document.getElementById('w-target').value = rec.target;
-    }
-    validateStep4();
-  }
-  animateWizardStep(activeStepEl, direction);
-}
-
-document.getElementById('w-next').addEventListener('click', () => {
-  if (wizardStep === 1) {
-    const nameVal = document.getElementById('w-name').value.trim();
-    if (!nameVal) { document.getElementById('w-name').focus(); return; }
-  }
-  if (wizardStep === 4) {
-    const tgt = parseFloat(document.getElementById('w-target').value);
-    if (isNaN(tgt) || tgt < 25 || tgt > 300) {
-      document.getElementById('w-target').focus();
-      return;
-    }
-  }
-  if (wizardStep < 5) { wizardStep++; updateWizardUI(1); }
-});
-
-document.getElementById('w-prev').addEventListener('click', () => {
-  if (wizardStep > 1) { wizardStep--; updateWizardUI(-1); }
-});
-
-document.getElementById('habits-chips').addEventListener('click', e => {
-  const btn = e.target.closest('.chip');
-  if (!btn) return;
-  const h = btn.dataset.habit;
-  if (selectedHabits.has(h)) selectedHabits.delete(h);
-  else selectedHabits.add(h);
-  btn.classList.toggle('active', selectedHabits.has(h));
-  popEl(btn);
-});
-
-document.getElementById('meals-count-seg').addEventListener('click', e => {
-  const btn = e.target.closest('.seg-btn');
-  if (!btn) return;
-  selectedMealsCount = Number(btn.dataset.meals);
-  document.querySelectorAll('#meals-count-seg .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
-  popEl(btn);
-});
-
-document.getElementById('w-schedule').addEventListener('change', e => {
-  const box = document.getElementById('custom-shifts-box');
-  const show = e.target.value === 'shifts';
-  box.classList.toggle('hidden', !show);
-  if (show && hasGsap()) window.gsap.fromTo(box, { opacity: 0, y: -8 }, { opacity: 1, y: 0, duration: 0.28, ease: "power2.out" });
-});
-
-function openWizard(prefill) {
-  wizardStep = 1;
-  selectedHabits = new Set(prefill?.habits || []);
-  if (prefill?.includeFastFood) selectedHabits.add('fastfood');
-  selectedMealsCount = [3, 4, 5].includes(prefill?.mealsCount) ? prefill.mealsCount : 5;
-
-  document.getElementById('w-name').value = (prefill?.name || '').slice(0, 60);
-  const sexVal = prefill?.sex === 'M' ? 'M' : 'F';
-  document.getElementById('w-sex').value = sexVal;
-  document.querySelectorAll('#sex-seg .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.sex === sexVal));
-
-  document.getElementById('w-age').value = clamp(Number(prefill?.age) || 30, 16, 85);
-  document.getElementById('w-height').value = clamp(Number(prefill?.height) || 170, 140, 215);
-  document.getElementById('w-weight').value = clamp(parseFloat(prefill?.startWeight) || 65, 40, 160);
-  syncSliderDisplays();
-
-  document.getElementById('w-training').value = String(prefill?.training ?? '0');
-  document.getElementById('w-target').value = prefill?.targetWeight ? clamp(parseFloat(prefill.targetWeight), 25, 300) : '';
-  document.getElementById('w-schedule').value = prefill?.scheduleType || 'fixed';
-  document.getElementById('custom-shifts-box').classList.toggle('hidden', (prefill?.scheduleType || 'fixed') !== 'shifts');
-
-  if (prefill?.shiftLabels) {
-    document.getElementById('w-shift-m').value = prefill.shiftLabels.mattina || '9:00 – 17:30';
-    document.getElementById('w-shift-p').value = prefill.shiftLabels.pomeriggio || '12:30 – 21:00';
-    document.getElementById('w-shift-s').value = prefill.shiftLabels.sera || '16:00 – 24:30';
-  }
-
-  const workRadio = document.querySelector(`input[name="w-work"][value="${prefill?.work || 'misto'}"]`);
-  if (workRadio) workRadio.checked = true;
-  document.querySelectorAll('input[name="w-goal"]').forEach(r => r.checked = (r.value === prefill?.goal));
-  document.querySelectorAll('#habits-chips .chip').forEach(c => c.classList.toggle('active', selectedHabits.has(c.dataset.habit)));
-  document.querySelectorAll('#meals-count-seg .seg-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.meals) === selectedMealsCount));
-
-  closeDrawer();
-  appShell.classList.add('hidden');
-  revealScreen.classList.add('hidden');
-  wizardScreen.classList.remove('hidden');
-  updateWizardUI(1);
-}
-
-document.getElementById('wizard-form').addEventListener('submit', async e => {
-  e.preventDefault();
-  const cleanName = document.getElementById('w-name').value.trim().slice(0, 60) || 'Utente';
-  const age = clamp(Number(document.getElementById('w-age').value) || 30, 14, 100);
-  const height = clamp(Number(document.getElementById('w-height').value) || 170, 120, 230);
-  const startWeight = clamp(parseFloat(document.getElementById('w-weight').value) || 65, 25, 300);
-  const targetWeight = clamp(parseFloat(document.getElementById('w-target').value) || startWeight, 25, 300);
-  const existingWeights = (userProfile?.weights?.length) ? userProfile.weights : [{ date: todayKey, val: startWeight }];
-  const workVal = document.querySelector('input[name="w-work"]:checked')?.value || 'misto';
-  const goalVal = document.querySelector('input[name="w-goal"]:checked')?.value || 'maintain';
-
-  userProfile = {
-    name: cleanName,
-    sex: document.getElementById('w-sex').value === 'M' ? 'M' : 'F',
-    age,
-    height,
-    startWeight,
-    work: workVal,
-    training: Number(document.getElementById('w-training').value),
-    habits: Array.from(selectedHabits),
-    mealsCount: [3, 4, 5].includes(selectedMealsCount) ? selectedMealsCount : 5,
-    goal: goalVal,
-    targetWeight,
-    scheduleType: document.getElementById('w-schedule').value,
-    shiftLabels: {
-      mattina: document.getElementById('w-shift-m').value.trim() || 'Mattina',
-      pomeriggio: document.getElementById('w-shift-p').value.trim() || 'Pomeriggio',
-      sera: document.getElementById('w-shift-s').value.trim() || 'Sera'
-    },
-    includeFastFood: selectedHabits.has('fastfood'),
-    shift: userProfile?.shift || 'mattina',
-    selectedOpt: userProfile?.selectedOpt || {},
-    weights: existingWeights,
-    schemaVersion: 2
-  };
-
-  wizardScreen.classList.add('hidden');
-  revealScreen.classList.remove('hidden');
-  document.getElementById('reveal-loading').classList.remove('hidden');
-  document.getElementById('reveal-result').classList.add('hidden');
-
-  await setDoc(doc(db, 'users', currentUser.uid), userProfile, { merge: true });
-  const calc = calculateEnergyProfile(userProfile);
-
-  setTimeout(() => {
-    document.getElementById('reveal-loading').classList.add('hidden');
-    const resEl = document.getElementById('reveal-result');
-    resEl.classList.remove('hidden');
-    document.getElementById('reveal-title').textContent = `Ottimo, ${userProfile.name}!`;
-    if (hasGsap()) window.gsap.fromTo(resEl, { opacity: 0, scale: 0.92 }, { opacity: 1, scale: 1, duration: 0.45, ease: "back.out(1.4)" });
-
-    animateCounter(document.getElementById('rev-kcal'), calc.targetKcal, 0, '');
-    animateCounter(document.getElementById('rev-bmi'), calc.bmi, 1, '');
-    animateCounter(document.getElementById('rev-tdee'), calc.tdee, 0, '');
-    animateCounter(document.getElementById('rev-prot'), calc.protein, 0, ' g');
-    fireConfetti();
-  }, 1150);
-});
-
-document.getElementById('reveal-start-btn').addEventListener('click', () => {
-  revealScreen.classList.add('hidden');
-  appShell.classList.remove('hidden');
-  renderAll();
-});
-
-// === DRAWER & NAVIGATION ===
-const drawer = document.getElementById('side-drawer');
-const overlay = document.getElementById('drawer-overlay');
-
-function openDrawer() { drawer.classList.add('open'); overlay.classList.remove('hidden'); }
-function closeDrawer() { drawer.classList.remove('open'); overlay.classList.add('hidden'); }
-
-document.getElementById('menu-btn').addEventListener('click', openDrawer);
-overlay.addEventListener('click', closeDrawer);
-document.getElementById('drawer-recalc').addEventListener('click', () => openWizard(userProfile));
-document.getElementById('reopen-wizard-btn').addEventListener('click', () => openWizard(userProfile));
-document.getElementById('drawer-logout').addEventListener('click', () => { closeDrawer(); signOut(auth); });
-
-function switchView(view) {
-  document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === view));
-  let activeView = null;
-  document.querySelectorAll('.view').forEach(v => {
-    const isAct = v.id === `view-${view}`;
-    v.classList.toggle('active', isAct);
-    if (isAct) activeView = v;
-  });
-  if (hasGsap() && activeView) window.gsap.fromTo(activeView, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.25, ease: "power2.out" });
-  closeDrawer();
-}
-
-// === TOGGLE FAST FOOD DAL PROFILO ===
-document.getElementById('profile-fastfood-toggle').addEventListener('change', async e => {
+function renderGuidesView() {
   if (!userProfile) return;
-  userProfile.includeFastFood = e.target.checked;
-  const calc = calculateEnergyProfile(userProfile);
-  renderMeals(calc, false);
-  renderGuides();
-  renderRules();
-  await saveProfile();
-});
+  const readSet = getReadGuidesSet();
+  const container = document.getElementById("guides-list");
+  container.innerHTML = "";
 
-// === AUTH STATE & FIRESTORE ===
-onAuthStateChanged(auth, async user => {
-  currentUser = user;
-  if (!user) {
-    authScreen.classList.remove('hidden');
-    wizardScreen.classList.add('hidden');
-    revealScreen.classList.add('hidden');
-    appShell.classList.add('hidden');
-    return;
-  }
-  authScreen.classList.add('hidden');
-  document.getElementById('drawer-email').textContent = user.email || '';
+  const sorted = [...GUIDES_CATALOG].sort((a, b) => Number(b.match(userProfile)) - Number(a.match(userProfile)));
 
-  const snap = await getDoc(doc(db, 'users', user.uid));
-  if (!snap.exists() || !snap.data().schemaVersion) {
-    openWizard(snap.exists() ? snap.data() : null);
-  } else {
-    userProfile = snap.data();
-    wizardScreen.classList.add('hidden');
-    revealScreen.classList.add('hidden');
-    appShell.classList.remove('hidden');
-    await Promise.all([loadLogForDate(todayKey, 0), initStreakCache()]);
-    renderAll(false);
-  }
-});
+  document.getElementById("guides-progress-badge").textContent = `${readSet.size} / ${GUIDES_CATALOG.length} lette`;
+  document.getElementById("guides-progress-bar").style.width = `${Math.round((readSet.size / GUIDES_CATALOG.length) * 100)}%`;
 
-async function saveProfile() { await setDoc(doc(db, 'users', currentUser.uid), userProfile, { merge: true }); }
+  sorted.forEach((guide) => {
+    const isRec = guide.match(userProfile);
+    const isRead = readSet.has(guide.id);
 
-// === RENDER ===
-function renderAll(animateList = true) {
-  const calc = calculateEnergyProfile(userProfile);
-  document.getElementById('app-greeting').textContent = `Ciao, ${userProfile.name}`;
-  document.getElementById('drawer-name').textContent = userProfile.name;
-  document.getElementById('header-kcal').textContent = `${calc.targetKcal} kcal`;
-
-  const subLabels = { fixed: 'Giornata standard', smart: 'Smart Working', shifts: 'Turni a rotazione' };
-  document.getElementById('header-sub').textContent = `${subLabels[userProfile.scheduleType] || ''} • ${userProfile.mealsCount || 5} pasti`;
-
-  const isShifts = userProfile.scheduleType === 'shifts';
-  document.getElementById('shift-selector').classList.toggle('hidden', !isShifts);
-  if (isShifts && userProfile.shiftLabels) {
-    document.getElementById('lbl-shift-m').textContent = userProfile.shiftLabels.mattina;
-    document.getElementById('lbl-shift-p').textContent = userProfile.shiftLabels.pomeriggio;
-    document.getElementById('lbl-shift-s').textContent = userProfile.shiftLabels.sera;
-  }
-
-  renderDateBar(0);
-  renderTrackers();
-  renderMeals(calc, animateList, 0);
-  renderWeights();
-  renderProfileStats(calc);
-  renderGuides();
-  renderRules();
-}
-
-function renderMeals(calc, animate = false, direction = 0) {
-  const meals = buildMealsForProfile(userProfile, calc);
-  const schedule = getScheduleForProfile(userProfile);
-  const container = document.getElementById('meals-container');
-  container.innerHTML = '';
-
-  let loggedCount = 0;
-  let scoreSum = 0;
-
-  schedule.forEach(item => {
-    const meal = meals[item.id];
-    const logEntry = activeLog.meals[item.id] || { status: '', note: '' };
-    const st = logEntry.status;
-    if (st) loggedCount++;
-    if (st === 'planned') scoreSum += 1;
-    else if (st === 'variant') scoreSum += 0.5;
-
-    let optIdx = (userProfile.selectedOpt && userProfile.selectedOpt[item.id]) || 0;
-    if (optIdx >= meal.options.length) optIdx = 0;
-
-    const card = document.createElement('div');
-    card.className = 'card meal-card' + (st ? ` status-${st}` : '');
-    const tabsHtml = meal.options.map((opt, idx) => `
-      <button class="opt-btn ${opt.isMc ? 'mc-btn' : ''} ${idx === optIdx ? 'active' : ''}"
-              data-meal="${item.id}" data-idx="${idx}">${opt.label}</button>
-    `).join('');
-
-    const variantHtml = st === 'variant' ? `
-      <div class="variant-note-wrap">
-        <input type="text" class="variant-note-input" data-note-input="${item.id}"
-               placeholder="Cosa hai mangiato in alternativa?" value="${(logEntry.note || '').replace(/"/g, '"')}" />
-        <span class="autosave-badge" data-save-badge="${item.id}">Salvato ✓</span>
-      </div>
-    ` : '';
-
+    const card = document.createElement("article");
+    card.className = `guide-card ${isRec ? "recommended" : ""} ${isRead ? "read" : ""}`;
     card.innerHTML = `
-      <div class="meal-header">
-        <div class="meal-title-wrap">
-          <span class="meal-time">${item.time}</span>
-          <div class="meal-title">${meal.title}</div>
-          <div class="meal-kcal">${meal.kcal}</div>
+      <div class="guide-top">
+        <div class="guide-badges">
+          ${isRec ? `<span class="guide-rec-tag">✨ Consigliata per te</span>` : ""}
+          ${isRead ? `<span class="guide-read-tag">Letta ✓</span>` : ""}
         </div>
       </div>
-      <div class="option-tabs">${tabsHtml}</div>
-      <div class="meal-body">${meal.options[optIdx].html}</div>
-      <div class="meal-status-bar">
-        <button class="status-btn ${st === 'planned' ? 'active-planned' : ''}" data-set-status="planned" data-meal-id="${item.id}">✅ Da piano</button>
-        <button class="status-btn ${st === 'variant' ? 'active-variant' : ''}" data-set-status="variant" data-meal-id="${item.id}">🔄 Variante</button>
-        <button class="status-btn ${st === 'skipped' ? 'active-skipped' : ''}" data-set-status="skipped" data-meal-id="${item.id}">⏭️ Saltato</button>
-      </div>
-      ${variantHtml}
+      <h3 class="guide-title">${guide.title}</h3>
+      <p class="guide-preview">${guide.preview}</p>
     `;
+
+    card.addEventListener("click", () => {
+      saveReadGuideId(guide.id);
+      renderGuidesView();
+      openBottomSheet("Pillola Pratica", guide.title, guide.blocks);
+    });
+
     container.appendChild(card);
   });
-
-  const adherencePct = schedule.length ? Math.round((scoreSum / schedule.length) * 100) : 0;
-  document.getElementById('progress-text').textContent = `${adherencePct}%`;
-  document.getElementById('adherence-detail').textContent = `${loggedCount} / ${schedule.length} pasti registrati`;
-  animateBar('#progress-bar', adherencePct);
-
-  if (loggedCount === schedule.length && adherencePct >= 80 && !celebratedDays.has(activeDateKey)) {
-    celebratedDays.add(activeDateKey);
-    fireConfetti();
-  }
-
-  document.querySelectorAll('.shift-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.shift === (userProfile.shift || 'mattina'));
-  });
-
-  if (animate) animateMealsList(direction);
-}
-
-function renderWeights() {
-  const list = document.getElementById('weight-list');
-  list.innerHTML = '';
-  const weights = userProfile.weights || [];
-  const latest = weights.length ? weights[0].val : userProfile.startWeight;
-  const start = userProfile.startWeight;
-  const target = userProfile.targetWeight;
-
-  document.getElementById('target-weight-title').textContent = `Obiettivo (${target.toFixed(1).replace('.', ',')} kg)`;
-  document.getElementById('current-weight-label').textContent = `${latest.toFixed(1).replace('.', ',')} kg`;
-  const pct = target !== start ? Math.max(0, Math.min(100, ((latest - start) / (target - start)) * 100)) : 100;
-  animateBar('#weight-bar', pct);
-
-  weights.forEach((w, i) => {
-    const li = document.createElement('li');
-    li.className = 'weight-item';
-    const d = new Date(w.date).toLocaleDateString('it-IT', { day: '2-digit', month: 'short' });
-    li.innerHTML = `
-      <span><strong>${w.val.toFixed(1).replace('.', ',')} kg</strong> <span style="color:var(--muted); font-size:0.8rem;">• ${d}</span></span>
-      <button class="del-btn" data-delweight="${i}">Elimina</button>
-    `;
-    list.appendChild(li);
-  });
-}
-
-function renderProfileStats(calc) {
-  const goalLabels = { bulk: 'Aumento peso', maintain: 'Mantenimento', recomp: 'Ricomposizione', cut: 'Dimagrimento' };
-  document.getElementById('profile-summary-sub').textContent =
-    `${userProfile.height} cm • ${userProfile.age} anni • Obiettivo: ${goalLabels[userProfile.goal]}`;
-  document.getElementById('st-bmi').textContent = calc.bmi;
-  document.getElementById('st-bmr').textContent = calc.bmr;
-  document.getElementById('st-tdee').textContent = calc.tdee;
-  document.getElementById('st-kcal').textContent = calc.targetKcal;
-  document.getElementById('st-prot').textContent = `${calc.protein} g`;
-  document.getElementById('st-carb').textContent = `${calc.carbs} g`;
-  document.getElementById('st-fat').textContent = `${calc.fat} g`;
-  document.getElementById('profile-fastfood-toggle').checked = !!userProfile.includeFastFood;
-
-  const habits = userProfile.habits || [];
-  const card = document.getElementById('habits-summary-card');
-  if (!habits.length) {
-    card.classList.add('hidden');
-  } else {
-    card.classList.remove('hidden');
-    document.getElementById('habits-advice-list').innerHTML =
-      '<ul>' + habits.map(h => `<li>${HABIT_ADVICE[h] || ''}</li>`).join('') + '</ul>';
-  }
-}
-
-function renderGuides() {
-  const list = document.getElementById('guides-list');
-  if (!list || !userProfile) return;
-  const readSet = getReadGuidesSet();
-
-  const sorted = [...GUIDES_CATALOG]
-    .map(g => ({ ...g, recommended: g.isRecommended(userProfile), read: readSet.has(g.id) }))
-    .sort((a, b) => Number(b.recommended) - Number(a.recommended));
-
-  const readCount = sorted.filter(g => g.read).length;
-  document.getElementById('guides-progress-text').textContent = `${readCount} / ${sorted.length} lette`;
-  animateBar('#guides-progress-bar', sorted.length ? (readCount / sorted.length) * 100 : 0);
-
-  list.innerHTML = sorted.map(g => `
-    <button type="button" class="guide-card ${g.recommended ? 'is-recommended' : ''} ${g.read ? 'is-read' : ''}" data-open-guide="${g.id}">
-      <div class="guide-icon">${g.icon}</div>
-      <div class="guide-content">
-        <div class="guide-badges">
-          ${g.recommended ? '<span class="guide-tag rec">✨ Consigliata per te</span>' : ''}
-          ${g.read ? '<span class="guide-tag read">Letta ✓</span>' : `<span class="guide-tag time">⏱ ${g.time}</span>`}
-        </div>
-        <div class="guide-title">${g.title}</div>
-        <div class="guide-sub">${g.sub}</div>
-      </div>
-      <span class="guide-arrow">›</span>
-    </button>
-  `).join('');
-}
-
-function renderRules() {
-  document.getElementById('mc-rules-card').classList.toggle('hidden', !userProfile.includeFastFood);
-  const body = document.getElementById('dynamic-rules-body');
-  if (userProfile.goal === 'bulk') {
-    body.innerHTML = '<ul><li>Tutti i pesi di pasta, riso, carne e pesce sono <strong>a crudo</strong>.</li><li>Target salita peso: <strong>+200 / +300 g a settimana</strong>.</li><li>Se dopo 2 settimane il peso è fermo, aggiungi +10 g olio EVO e +15 g frutta secca al giorno.</li></ul>';
-  } else if (userProfile.goal === 'cut') {
-    body.innerHTML = '<ul><li>Tutti i pesi sono <strong>a crudo</strong>.</li><li>Target calo peso: <strong>-300 / -500 g a settimana</strong>.</li><li>Mantieni alte le proteine e l’idratazione; ricalcola il piano ogni 3–4 kg persi.</li></ul>';
-  } else {
-    body.innerHTML = '<ul><li>Tutti i pesi di pasta, riso, carne e pesce sono <strong>a crudo</strong>.</li><li>Monitora il peso 1 volta a settimana: oscillazioni entro ±0,5 kg sono normali nel mantenimento.</li></ul>';
-  }
-}
-
-// === AUTOSAVE NOTE VARIANTE (DEBOUNCE + BLUR) ===
-async function persistVariantNote(id, value) {
-  if (!activeLog.meals[id] || activeLog.meals[id].status !== 'variant') return;
-  activeLog.meals[id].note = value.trim();
-  await saveActiveLog();
-  const badge = document.querySelector(`[data-save-badge="${id}"]`);
-  if (badge) {
-    badge.classList.add('visible');
-    setTimeout(() => badge.classList.remove('visible'), 1300);
-  }
-}
-
-document.addEventListener('input', e => {
-  const id = e.target.dataset.noteInput;
-  if (!id) return;
-  clearTimeout(noteTimers[id]);
-  noteTimers[id] = setTimeout(() => persistVariantNote(id, e.target.value), 600);
-});
-
-document.addEventListener('focusout', e => {
-  const id = e.target.dataset.noteInput;
-  if (!id) return;
-  clearTimeout(noteTimers[id]);
-  persistVariantNote(id, e.target.value);
-});
-
-// === GLOBAL CLICK EVENTS ===
-document.addEventListener('click', async e => {
-  // Step 1 Slider +/- buttons
-  if (e.target.dataset.slider) {
-    const inp = document.getElementById(e.target.dataset.slider);
-    const delta = parseFloat(e.target.dataset.delta);
-    const next = clamp((parseFloat(inp.value) || 0) + delta, parseFloat(inp.min), parseFloat(inp.max));
-    inp.value = next;
-    syncSliderDisplays();
-    popEl(e.target);
-    return;
-  }
-  // Step 4 Quick-fix coherence buttons
-  if (e.target.dataset.fixTarget) {
-    document.getElementById('w-target').value = e.target.dataset.fixTarget;
-    validateStep4();
-    return;
-  }
-  if (e.target.dataset.fixGoal) {
-    const r = document.querySelector(`input[name="w-goal"][value="${e.target.dataset.fixGoal}"]`);
-    if (r) r.checked = true;
-    validateStep4();
-    return;
-  }
-  // Bottom Sheet OK / Toggle Guide Read
-  if (e.target.id === 'sheet-ok-btn') {
-    closeBottomSheet();
-    return;
-  }
-  if (e.target.dataset.toggleGuideRead) {
-    const id = e.target.dataset.toggleGuideRead;
-    const readSet = getReadGuidesSet();
-    if (readSet.has(id)) readSet.delete(id);
-    else readSet.add(id);
-    saveReadGuidesSet(readSet);
-    renderGuides();
-    closeBottomSheet();
-    return;
-  }
-  // Click on Metric Box (US-07)
-  if (e.target.closest('[data-metric]')) {
-    const btn = e.target.closest('[data-metric]');
-    popEl(btn);
-    openMetricSheet(btn.dataset.metric);
-    return;
-  }
-  // Click on Guide Card (US-08)
-  if (e.target.closest('[data-open-guide]')) {
-    openGuideSheet(e.target.closest('[data-open-guide]').dataset.openGuide);
-    return;
-  }
-  // Shift Selector
-  if (e.target.closest('.shift-btn')) {
-    userProfile.shift = e.target.closest('.shift-btn').dataset.shift;
-    renderMeals(calculateEnergyProfile(userProfile), true, 0);
-    await saveProfile();
-  }
-  // Meal 3-state status
-  if (e.target.dataset.setStatus) {
-    const id = e.target.dataset.mealId;
-    const newStatus = e.target.dataset.setStatus;
-    const prev = activeLog.meals[id] || { status: '', note: '' };
-    const toggledOff = prev.status === newStatus;
-    activeLog.meals[id] = toggledOff
-      ? { status: '', note: '' }
-      : { status: newStatus, note: newStatus === 'variant' ? prev.note : '' };
-
-    renderMeals(calculateEnergyProfile(userProfile), false);
-    const updatedBtn = document.querySelector(`[data-set-status="${newStatus}"][data-meal-id="${id}"]`);
-    if (!toggledOff) popEl(updatedBtn);
-
-    if (!toggledOff && newStatus === 'variant') {
-      const wrap = document.querySelector(`[data-note-input="${id}"]`)?.closest('.variant-note-wrap');
-      if (wrap && hasGsap()) {
-        window.gsap.fromTo(wrap, { opacity: 0, y: -6 }, { opacity: 1, y: 0, duration: 0.25, ease: "power2.out" });
-      }
-      document.querySelector(`[data-note-input="${id}"]`)?.focus();
-    }
-    await saveActiveLog();
-  }
-  // Meal Option Tabs
-  if (e.target.dataset.meal) {
-    userProfile.selectedOpt = userProfile.selectedOpt || {};
-    userProfile.selectedOpt[e.target.dataset.meal] = Number(e.target.dataset.idx);
-    renderMeals(calculateEnergyProfile(userProfile), false);
-    await saveProfile();
-  }
-  // Delete Weight
-  if (e.target.dataset.delweight !== undefined) {
-    userProfile.weights.splice(Number(e.target.dataset.delweight), 1);
-    renderWeights();
-    await saveProfile();
-  }
-  // Bottom Nav & Drawer Nav
-  if (e.target.closest('.nav-btn')) {
-    switchView(e.target.closest('.nav-btn').dataset.view);
-  }
-  if (e.target.closest('[data-drawer-view]')) {
-    switchView(e.target.closest('[data-drawer-view]').dataset.drawerView);
-  }
-});
-
-document.getElementById('weight-form').addEventListener('submit', async e => {
-  e.preventDefault();
-  const val = parseFloat(document.getElementById('weight-input').value);
-  if (!isNaN(val) && val >= 25 && val <= 300) {
-    userProfile.weights = userProfile.weights || [];
-    userProfile.weights.unshift({ date: new Date().toISOString().slice(0, 10), val });
-    document.getElementById('weight-input').value = '';
-    renderWeights();
-    await saveProfile();
-  }
-});
-
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
 }
