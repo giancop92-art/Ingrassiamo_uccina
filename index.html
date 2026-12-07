@@ -9,6 +9,9 @@
   <title>La Mangiatoia • Nutrizione su misura</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="style.css" />
+  <!-- Animazioni: GSAP + canvas-confetti -->
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
 </head>
 <body>
 
@@ -56,11 +59,11 @@
       <form id="wizard-form">
         <!-- STEP 1: Dati fisici -->
         <div class="wizard-step active" data-step="1">
-          <div class="field">
+          <div class="field anim-item">
             <label>Come ti chiami?</label>
             <input type="text" id="w-name" required placeholder="Il tuo nome" />
           </div>
-          <div class="field-row">
+          <div class="field-row anim-item">
             <div class="field">
               <label>Sesso biologico</label>
               <select id="w-sex">
@@ -73,7 +76,7 @@
               <input type="number" id="w-age" min="16" max="85" required value="30" />
             </div>
           </div>
-          <div class="field-row">
+          <div class="field-row anim-item">
             <div class="field">
               <label>Altezza (cm)</label>
               <input type="number" id="w-height" min="130" max="220" required value="170" />
@@ -90,25 +93,25 @@
           <div class="field">
             <label>Come passi la maggior parte della giornata lavorativa?</label>
             <div class="radio-cards" id="work-cards">
-              <label class="radio-card">
+              <label class="radio-card anim-item">
                 <input type="radio" name="w-work" value="sedentario" />
                 <div><strong>Sedentario</strong><span>Ufficio, PC, studio, guida</span></div>
               </label>
-              <label class="radio-card">
+              <label class="radio-card anim-item">
                 <input type="radio" name="w-work" value="misto" checked />
                 <div><strong>Misto / Moderato</strong><span>Alterno scrivania e spostamenti a piedi</span></div>
               </label>
-              <label class="radio-card">
+              <label class="radio-card anim-item">
                 <input type="radio" name="w-work" value="attivo" />
                 <div><strong>In piedi / Dinamico</strong><span>Ristorazione, negozio, corsia, sempre in movimento</span></div>
               </label>
-              <label class="radio-card">
+              <label class="radio-card anim-item">
                 <input type="radio" name="w-work" value="pesante" />
                 <div><strong>Fisico / Pesante</strong><span>Magazzino, cantiere, lavoro manuale intenso</span></div>
               </label>
             </div>
           </div>
-          <div class="field">
+          <div class="field anim-item">
             <label>Quante volte ti alleni a settimana?</label>
             <select id="w-training">
               <option value="0">0 — Non mi alleno al momento</option>
@@ -124,15 +127,15 @@
           <div class="field">
             <label>Quali sono oggi i tuoi punti critici? (seleziona uno o più)</label>
             <div class="chip-grid" id="habits-chips">
-              <button type="button" class="chip" data-habit="salto_pasti">⏭️ Salto spesso i pasti</button>
-              <button type="button" class="chip" data-habit="zuccheri">🍪 Troppi zuccheri / snack</button>
-              <button type="button" class="chip" data-habit="fastfood">🍔 Mangio spesso fuori / fast food</button>
-              <button type="button" class="chip" data-habit="fame_sera">🌙 Fame nervosa la sera</button>
-              <button type="button" class="chip" data-habit="poca_acqua">💧 Bevo poca acqua</button>
-              <button type="button" class="chip" data-habit="poche_proteine">🍗 Poche proteine nei pasti</button>
+              <button type="button" class="chip anim-item" data-habit="salto_pasti">⏭️ Salto spesso i pasti</button>
+              <button type="button" class="chip anim-item" data-habit="zuccheri">🍪 Troppi zuccheri / snack</button>
+              <button type="button" class="chip anim-item" data-habit="fastfood">🍔 Mangio spesso fuori / fast food</button>
+              <button type="button" class="chip anim-item" data-habit="fame_sera">🌙 Fame nervosa la sera</button>
+              <button type="button" class="chip anim-item" data-habit="poca_acqua">💧 Bevo poca acqua</button>
+              <button type="button" class="chip anim-item" data-habit="poche_proteine">🍗 Poche proteine nei pasti</button>
             </div>
           </div>
-          <div class="field" style="margin-top:14px;">
+          <div class="field anim-item" style="margin-top:14px;">
             <label>Quanti pasti riesci a fare comodamente al giorno?</label>
             <div class="segmented" id="meals-count-seg">
               <button type="button" class="seg-btn" data-meals="3">3 pasti<span>Col • Pra • Cen</span></button>
@@ -144,31 +147,29 @@
 
         <!-- STEP 4: Obiettivo guidato -->
         <div class="wizard-step" data-step="4">
-          <div class="suggestion-box" id="goal-suggestion-box">
-            <!-- Compilato dinamicamente da JS -->
-          </div>
+          <div class="suggestion-box anim-item" id="goal-suggestion-box"></div>
           <div class="field">
             <label>Scegli il tuo obiettivo</label>
             <div class="radio-cards" id="goal-cards">
-              <label class="radio-card" data-goal-card="bulk">
+              <label class="radio-card anim-item" data-goal-card="bulk">
                 <input type="radio" name="w-goal" value="bulk" />
                 <div><strong>Prendere peso / Massa</strong><span>Surplus graduale (+12% kcal)</span></div>
               </label>
-              <label class="radio-card" data-goal-card="maintain">
+              <label class="radio-card anim-item" data-goal-card="maintain">
                 <input type="radio" name="w-goal" value="maintain" />
                 <div><strong>Mantenimento & Energia</strong><span>Regolarizzare i pasti senza cambiare peso</span></div>
               </label>
-              <label class="radio-card" data-goal-card="recomp">
+              <label class="radio-card anim-item" data-goal-card="recomp">
                 <input type="radio" name="w-goal" value="recomp" />
                 <div><strong>Ricomposizione corporea</strong><span>Leggero deficit (-5%) e proteine alte</span></div>
               </label>
-              <label class="radio-card" data-goal-card="cut">
+              <label class="radio-card anim-item" data-goal-card="cut">
                 <input type="radio" name="w-goal" value="cut" />
                 <div><strong>Dimagrire gradualmente</strong><span>Deficit sostenibile (-15% kcal)</span></div>
               </label>
             </div>
           </div>
-          <div class="field">
+          <div class="field anim-item">
             <label>Peso obiettivo (kg)</label>
             <input type="number" id="w-target" step="0.1" min="35" max="180" required />
           </div>
@@ -176,7 +177,7 @@
 
         <!-- STEP 5: Orari e Turni -->
         <div class="wizard-step" data-step="5">
-          <div class="field">
+          <div class="field anim-item">
             <label>Come è organizzata la tua settimana?</label>
             <select id="w-schedule">
               <option value="fixed">Orario fisso / Giornata standard</option>
@@ -184,13 +185,13 @@
               <option value="shifts">Turni a rotazione (Mattina / Pomeriggio / Sera)</option>
             </select>
           </div>
-          <div id="custom-shifts-box" class="hidden" style="background:var(--bg); padding:12px; border-radius:12px; margin-bottom:12px;">
+          <div id="custom-shifts-box" class="hidden anim-item" style="background:var(--bg); padding:12px; border-radius:12px; margin-bottom:12px;">
             <p style="font-size:0.78rem; color:var(--muted); margin-bottom:8px;">Personalizza le etichette dei tuoi 3 turni:</p>
             <div class="field"><label>Turno 1 (Mattina)</label><input type="text" id="w-shift-m" value="9:00 – 17:30" /></div>
             <div class="field"><label>Turno 2 (Pomeriggio)</label><input type="text" id="w-shift-p" value="12:30 – 21:00" /></div>
             <div class="field" style="margin-bottom:0;"><label>Turno 3 (Sera)</label><input type="text" id="w-shift-s" value="16:00 – 24:30" /></div>
           </div>
-          <label class="checkbox-row">
+          <label class="checkbox-row anim-item">
             <input type="checkbox" id="w-fastfood" />
             <span>Includi opzione <strong>Pasto fuori / Fast Food</strong> gestito (1–2x/sett.)</span>
           </label>
@@ -202,6 +203,36 @@
           <button type="submit" class="btn-primary hidden" id="w-save">Crea il mio Piano ✨</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- 2B. SCHERMATA CALCOLO & REVEAL ANIMATO -->
+  <div id="reveal-screen" class="auth-wrapper hidden">
+    <div class="auth-card reveal-card">
+      <div id="reveal-loading">
+        <div class="loader-ring"></div>
+        <h2 style="margin-top:14px;">Analisi in corso...</h2>
+        <p class="sub" id="reveal-loading-text">Calcolo metabolismo basale e fabbisogno...</p>
+      </div>
+
+      <div id="reveal-result" class="hidden">
+        <div class="brand-logo">🎉</div>
+        <h2 id="reveal-title">Il tuo piano è pronto!</h2>
+        <p class="sub" id="reveal-sub">Ecco il profilo energetico calibrato sui tuoi ritmi.</p>
+
+        <div class="reveal-hero">
+          <div class="reveal-hero-val" id="rev-kcal">0</div>
+          <div class="reveal-hero-lbl">kcal giornaliere target</div>
+        </div>
+
+        <div class="stats-grid" style="margin-bottom:18px;">
+          <div class="stat-box"><div class="stat-val" id="rev-bmi">0.0</div><div class="stat-lbl">BMI</div></div>
+          <div class="stat-box"><div class="stat-val" id="rev-tdee">0</div><div class="stat-lbl">TDEE</div></div>
+          <div class="stat-box"><div class="stat-val" id="rev-prot">0 g</div><div class="stat-lbl">Proteine</div></div>
+        </div>
+
+        <button type="button" class="btn-primary full" id="reveal-start-btn">Inizia il mio percorso 🚀</button>
+      </div>
     </div>
   </div>
 
@@ -224,7 +255,7 @@
       <button class="drawer-item" id="drawer-recalc">⚙️ Ricalcola Piano / Wizard</button>
       <button class="drawer-item danger" id="drawer-logout">🚪 Esci dall'account</button>
     </div>
-    <div class="drawer-footer">La Mangiatoia • v0.2</div>
+    <div class="drawer-footer">La Mangiatoia • v0.2.1</div>
   </aside>
 
   <!-- 4. APP PRINCIPALE -->
