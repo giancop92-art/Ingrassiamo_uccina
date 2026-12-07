@@ -3,247 +3,21 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#2d6a4f" />
+  <meta name="theme-color" content="#1b4332" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>La Mangiatoia • Piano Alimentare</title>
+  <title>La Mangiatoia • Nutrizione su misura</title>
   <link rel="manifest" href="manifest.json" />
-  <style>
-    :root {
-      --bg: #f6f7f4;
-      --card: #ffffff;
-      --primary: #2d6a4f;
-      --primary-light: #e8f3ee;
-      --accent: #e07a5f;
-      --accent-light: #fdf0ec;
-      --text: #1f2933;
-      --muted: #616e7c;
-      --border: #e4e7eb;
-      --radius: 16px;
-      --shadow: 0 2px 10px rgba(0,0,0,0.05);
-    }
-
-    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.45;
-      padding-bottom: 86px;
-    }
-
-    .hidden { display: none !important; }
-
-    /* Auth & Wizard */
-    .auth-wrapper {
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-    }
-
-    .auth-card {
-      width: 100%;
-      max-width: 430px;
-      background: var(--card);
-      border-radius: 20px;
-      padding: 24px 20px;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.08);
-      border: 1px solid var(--border);
-    }
-
-    .auth-card h2 { font-size: 1.3rem; color: var(--primary); margin-bottom: 4px; text-align: center; }
-    .auth-card p.sub { font-size: 0.84rem; color: var(--muted); text-align: center; margin-bottom: 18px; }
-
-    .step-dots {
-      display: flex;
-      justify-content: center;
-      gap: 8px;
-      margin-bottom: 18px;
-    }
-    .step-dot {
-      width: 28px; height: 5px; border-radius: 999px; background: var(--border); transition: 0.2s;
-    }
-    .step-dot.active { background: var(--primary); }
-
-    .wizard-step { display: none; }
-    .wizard-step.active { display: block; }
-
-    .field { margin-bottom: 12px; }
-    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .field label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
-    .field input, .field select {
-      width: 100%;
-      padding: 11px 12px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      font-size: 0.94rem;
-      outline: none;
-      background: #fff;
-    }
-    .field input:focus, .field select:focus { border-color: var(--primary); }
-
-    .checkbox-row {
-      display: flex; align-items: center; gap: 10px;
-      background: var(--bg); padding: 11px 12px; border-radius: 10px;
-      font-size: 0.86rem; cursor: pointer; margin-top: 6px;
-    }
-    .checkbox-row input { width: 18px; height: 18px; accent-color: var(--primary); }
-
-    .btn-row { display: flex; gap: 10px; margin-top: 16px; }
-    .btn-primary {
-      flex: 1;
-      background: var(--primary);
-      color: #fff;
-      border: none;
-      padding: 12px 16px;
-      border-radius: 10px;
-      font-weight: 600;
-      font-size: 0.94rem;
-      cursor: pointer;
-    }
-    .btn-secondary {
-      background: var(--bg);
-      color: var(--text);
-      border: 1px solid var(--border);
-      padding: 12px 16px;
-      border-radius: 10px;
-      font-weight: 600;
-      font-size: 0.94rem;
-      cursor: pointer;
-    }
-    .btn-google {
-      width: 100%; background: #fff; color: var(--text);
-      border: 1px solid var(--border); padding: 11px 16px;
-      border-radius: 10px; font-weight: 600; font-size: 0.92rem;
-      cursor: pointer; margin-top: 10px;
-    }
-    .auth-switch { text-align: center; margin-top: 14px; font-size: 0.84rem; color: var(--muted); }
-    .auth-switch button { background: none; border: none; color: var(--primary); font-weight: 700; cursor: pointer; }
-    .error-msg {
-      background: #fff5f5; color: #c92a2a; font-size: 0.8rem;
-      padding: 8px 10px; border-radius: 8px; margin-bottom: 12px; display: none;
-    }
-
-    /* Header */
-    header {
-      background: var(--primary);
-      color: #fff;
-      padding: 16px 16px 14px;
-      position: sticky;
-      top: 0;
-      z-index: 20;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-    }
-
-    .header-top { display: flex; justify-content: space-between; align-items: center; }
-    h1 { font-size: 1.08rem; font-weight: 700; }
-    .header-actions { display: flex; align-items: center; gap: 8px; }
-    .kcal-badge {
-      background: rgba(255,255,255,0.18); padding: 4px 9px;
-      border-radius: 999px; font-size: 0.74rem; font-weight: 600;
-    }
-    .logout-btn {
-      background: rgba(255,255,255,0.15); border: none; color: #fff;
-      padding: 5px 9px; border-radius: 8px; font-size: 0.74rem; font-weight: 600; cursor: pointer;
-    }
-
-    .shift-selector {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
-      background: rgba(0,0,0,0.15); padding: 4px; border-radius: 12px; margin-top: 12px;
-    }
-    .shift-btn {
-      border: none; background: transparent; color: rgba(255,255,255,0.85);
-      padding: 8px 4px; border-radius: 9px; font-size: 0.78rem; font-weight: 600; cursor: pointer;
-    }
-    .shift-btn span { display: block; font-size: 0.68rem; font-weight: 400; opacity: 0.85; }
-    .shift-btn.active { background: #fff; color: var(--primary); box-shadow: 0 1px 4px rgba(0,0,0,0.15); }
-
-    /* Main */
-    main { max-width: 540px; margin: 0 auto; padding: 14px; }
-    .view { display: none; }
-    .view.active { display: block; }
-
-    .card {
-      background: var(--card);
-      border-radius: var(--radius);
-      padding: 15px;
-      margin-bottom: 12px;
-      box-shadow: var(--shadow);
-      border: 1px solid var(--border);
-    }
-
-    .progress-head { display: flex; justify-content: space-between; font-size: 0.85rem; font-weight: 600; margin-bottom: 8px; }
-    .bar-bg { height: 8px; background: var(--border); border-radius: 999px; overflow: hidden; }
-    .bar-fill { height: 100%; background: var(--primary); border-radius: 999px; transition: width 0.3s ease; }
-
-    .meal-card.done { opacity: 0.72; border-color: #b7e4c7; background: #fbfdfb; }
-    .meal-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
-    .meal-title-wrap { flex: 1; }
-    .meal-time {
-      display: inline-block; font-size: 0.72rem; font-weight: 700;
-      color: var(--primary); background: var(--primary-light);
-      padding: 2px 8px; border-radius: 6px; margin-bottom: 4px;
-    }
-    .meal-title { font-size: 1rem; font-weight: 700; }
-    .meal-kcal { font-size: 0.78rem; color: var(--muted); }
-
-    .check-btn {
-      width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--border);
-      background: #fff; display: flex; align-items: center; justify-content: center;
-      cursor: pointer; font-size: 1rem; color: transparent; flex-shrink: 0;
-    }
-    .meal-card.done .check-btn { background: var(--primary); border-color: var(--primary); color: #fff; }
-
-    .option-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
-    .opt-btn {
-      border: 1px solid var(--border); background: var(--bg); color: var(--muted);
-      padding: 5px 10px; border-radius: 8px; font-size: 0.76rem; font-weight: 600; cursor: pointer;
-    }
-    .opt-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
-    .opt-btn.mc-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
-
-    .meal-body { font-size: 0.88rem; background: var(--bg); padding: 11px 12px; border-radius: 10px; }
-    .meal-body ul { padding-left: 18px; }
-    .meal-body li { margin-bottom: 4px; }
-    .note-box { margin-top: 8px; font-size: 0.78rem; color: var(--muted); border-top: 1px dashed var(--border); padding-top: 6px; }
-
-    /* Stats Grid */
-    .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
-    .stat-box { background: var(--bg); padding: 10px 8px; border-radius: 12px; text-align: center; }
-    .stat-val { font-size: 1.05rem; font-weight: 700; color: var(--primary); }
-    .stat-lbl { font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
-
-    .weight-form { display: flex; gap: 8px; margin-top: 10px; }
-    .weight-form input { flex: 1; padding: 11px 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 1rem; }
-    .weight-form .btn-primary { flex: 0 0 auto; }
-
-    .weight-list { list-style: none; margin-top: 8px; }
-    .weight-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
-    .weight-item:last-child { border-bottom: none; }
-    .del-btn { background: none; border: none; color: #c92a2a; font-size: 0.8rem; cursor: pointer; }
-
-    .tip-card { background: var(--accent-light); border: 1px solid #f5cfc3; border-radius: var(--radius); padding: 13px 15px; font-size: 0.84rem; color: #5c2a1d; margin-top: 12px; }
-
-    nav {
-      position: fixed; bottom: 0; left: 0; right: 0; background: #fff;
-      border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(4, 1fr);
-      padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); z-index: 20;
-    }
-    .nav-btn { background: none; border: none; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 0.7rem; font-weight: 600; color: var(--muted); cursor: pointer; }
-    .nav-btn .icon { font-size: 1.2rem; }
-    .nav-btn.active { color: var(--primary); }
-  </style>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
 
-  <!-- 1. AUTH -->
+  <!-- 1. SCHERMATA AUTH -->
   <div id="auth-screen" class="auth-wrapper">
     <div class="auth-card">
-      <h2 id="auth-title">Accedi al Piano</h2>
-      <p class="sub">Profilo energetico, turni e dieta su misura</p>
+      <div class="brand-logo">🥗</div>
+      <h2 id="auth-title">La Mangiatoia</h2>
+      <p class="sub">Il tuo piano alimentare costruito sui tuoi ritmi reali</p>
       <div id="auth-error" class="error-msg"></div>
 
       <form id="auth-form">
@@ -255,9 +29,10 @@
           <label>Password</label>
           <input type="password" id="auth-password" required minlength="6" placeholder="Minimo 6 caratteri" />
         </div>
-        <button type="submit" class="btn-primary" style="width:100%" id="auth-submit-btn">Accedi</button>
+        <button type="submit" class="btn-primary full" id="auth-submit-btn">Accedi</button>
       </form>
 
+      <div class="divider"><span>oppure</span></div>
       <button type="button" class="btn-google" id="google-btn">Continua con Google</button>
 
       <div class="auth-switch">
@@ -267,28 +42,27 @@
     </div>
   </div>
 
-  <!-- 2. WIZARD ONBOARDING (4 STEP) -->
+  <!-- 2. WIZARD INTELLIGENTE (5 STEP) -->
   <div id="wizard-screen" class="auth-wrapper hidden">
-    <div class="auth-card">
-      <h2>Profilo Energetico</h2>
-      <p class="sub" id="wizard-subtitle">Step 1 di 4 • Dati fisici</p>
-      <div class="step-dots">
-        <div class="step-dot active" data-dot="1"></div>
-        <div class="step-dot" data-dot="2"></div>
-        <div class="step-dot" data-dot="3"></div>
-        <div class="step-dot" data-dot="4"></div>
+    <div class="auth-card wizard-card">
+      <div class="wizard-top">
+        <span class="wizard-badge" id="wizard-step-label">Step 1 di 5</span>
+        <span class="wizard-pct" id="wizard-pct">20%</span>
       </div>
+      <div class="bar-bg wizard-progress"><div class="bar-fill" id="wizard-bar" style="width:20%"></div></div>
+      <h2 id="wizard-title" style="text-align:left; margin-top:14px;">Conosciamoci</h2>
+      <p class="sub" id="wizard-sub" style="text-align:left;">Partiamo dalle basi per stimare il tuo metabolismo.</p>
 
       <form id="wizard-form">
-        <!-- STEP 1 -->
+        <!-- STEP 1: Dati fisici -->
         <div class="wizard-step active" data-step="1">
           <div class="field">
-            <label>Nome</label>
-            <input type="text" id="w-name" required placeholder="Es. Carmela" />
+            <label>Come ti chiami?</label>
+            <input type="text" id="w-name" required placeholder="Il tuo nome" />
           </div>
           <div class="field-row">
             <div class="field">
-              <label>Sesso</label>
+              <label>Sesso biologico</label>
               <select id="w-sex">
                 <option value="F">Donna</option>
                 <option value="M">Uomo</option>
@@ -296,7 +70,7 @@
             </div>
             <div class="field">
               <label>Età</label>
-              <input type="number" id="w-age" min="16" max="85" required value="35" />
+              <input type="number" id="w-age" min="16" max="85" required value="30" />
             </div>
           </div>
           <div class="field-row">
@@ -306,25 +80,38 @@
             </div>
             <div class="field">
               <label>Peso attuale (kg)</label>
-              <input type="number" id="w-weight" step="0.1" min="35" max="180" required value="50.5" />
+              <input type="number" id="w-weight" step="0.1" min="35" max="180" required value="65" />
             </div>
           </div>
         </div>
 
-        <!-- STEP 2 -->
+        <!-- STEP 2: Stile di vita -->
         <div class="wizard-step" data-step="2">
           <div class="field">
-            <label>Tipo di lavoro (NEAT)</label>
-            <select id="w-work">
-              <option value="sedentario">Sedentario (ufficio / PC)</option>
-              <option value="attivo" selected>In piedi / dinamico (es. locale, negozio)</option>
-              <option value="pesante">Fisico / pesante (magazzino, cantiere)</option>
-            </select>
+            <label>Come passi la maggior parte della giornata lavorativa?</label>
+            <div class="radio-cards" id="work-cards">
+              <label class="radio-card">
+                <input type="radio" name="w-work" value="sedentario" />
+                <div><strong>Sedentario</strong><span>Ufficio, PC, studio, guida</span></div>
+              </label>
+              <label class="radio-card">
+                <input type="radio" name="w-work" value="misto" checked />
+                <div><strong>Misto / Moderato</strong><span>Alterno scrivania e spostamenti a piedi</span></div>
+              </label>
+              <label class="radio-card">
+                <input type="radio" name="w-work" value="attivo" />
+                <div><strong>In piedi / Dinamico</strong><span>Ristorazione, negozio, corsia, sempre in movimento</span></div>
+              </label>
+              <label class="radio-card">
+                <input type="radio" name="w-work" value="pesante" />
+                <div><strong>Fisico / Pesante</strong><span>Magazzino, cantiere, lavoro manuale intenso</span></div>
+              </label>
+            </div>
           </div>
           <div class="field">
-            <label>Allenamenti a settimana</label>
+            <label>Quante volte ti alleni a settimana?</label>
             <select id="w-training">
-              <option value="0" selected>0 (nessun allenamento)</option>
+              <option value="0">0 — Non mi alleno al momento</option>
               <option value="2">1–2 volte a settimana</option>
               <option value="4">3–4 volte a settimana</option>
               <option value="6">5+ volte a settimana</option>
@@ -332,61 +119,131 @@
           </div>
         </div>
 
-        <!-- STEP 3 -->
+        <!-- STEP 3: Abitudini attuali & Pasti -->
         <div class="wizard-step" data-step="3">
           <div class="field">
-            <label>Obiettivo principale</label>
-            <select id="w-goal">
-              <option value="bulk" selected>Prendere peso / massa (+12% kcal)</option>
-              <option value="maintain">Mantenimento (0%)</option>
-              <option value="recomp">Ricomposizione (-5%, proteine alte)</option>
-              <option value="cut">Dimagrire (-15% kcal)</option>
-            </select>
+            <label>Quali sono oggi i tuoi punti critici? (seleziona uno o più)</label>
+            <div class="chip-grid" id="habits-chips">
+              <button type="button" class="chip" data-habit="salto_pasti">⏭️ Salto spesso i pasti</button>
+              <button type="button" class="chip" data-habit="zuccheri">🍪 Troppi zuccheri / snack</button>
+              <button type="button" class="chip" data-habit="fastfood">🍔 Mangio spesso fuori / fast food</button>
+              <button type="button" class="chip" data-habit="fame_sera">🌙 Fame nervosa la sera</button>
+              <button type="button" class="chip" data-habit="poca_acqua">💧 Bevo poca acqua</button>
+              <button type="button" class="chip" data-habit="poche_proteine">🍗 Poche proteine nei pasti</button>
+            </div>
           </div>
-          <div class="field">
-            <label>Peso obiettivo (kg)</label>
-            <input type="number" id="w-target" step="0.1" min="35" max="180" required value="56.0" />
+          <div class="field" style="margin-top:14px;">
+            <label>Quanti pasti riesci a fare comodamente al giorno?</label>
+            <div class="segmented" id="meals-count-seg">
+              <button type="button" class="seg-btn" data-meals="3">3 pasti<span>Col • Pra • Cen</span></button>
+              <button type="button" class="seg-btn" data-meals="4">4 pasti<span>+ 1 spuntino</span></button>
+              <button type="button" class="seg-btn active" data-meals="5">5 pasti<span>+ 2 spuntini</span></button>
+            </div>
           </div>
         </div>
 
-        <!-- STEP 4 -->
+        <!-- STEP 4: Obiettivo guidato -->
         <div class="wizard-step" data-step="4">
+          <div class="suggestion-box" id="goal-suggestion-box">
+            <!-- Compilato dinamicamente da JS -->
+          </div>
           <div class="field">
-            <label>Organizzazione giornata</label>
+            <label>Scegli il tuo obiettivo</label>
+            <div class="radio-cards" id="goal-cards">
+              <label class="radio-card" data-goal-card="bulk">
+                <input type="radio" name="w-goal" value="bulk" />
+                <div><strong>Prendere peso / Massa</strong><span>Surplus graduale (+12% kcal)</span></div>
+              </label>
+              <label class="radio-card" data-goal-card="maintain">
+                <input type="radio" name="w-goal" value="maintain" />
+                <div><strong>Mantenimento & Energia</strong><span>Regolarizzare i pasti senza cambiare peso</span></div>
+              </label>
+              <label class="radio-card" data-goal-card="recomp">
+                <input type="radio" name="w-goal" value="recomp" />
+                <div><strong>Ricomposizione corporea</strong><span>Leggero deficit (-5%) e proteine alte</span></div>
+              </label>
+              <label class="radio-card" data-goal-card="cut">
+                <input type="radio" name="w-goal" value="cut" />
+                <div><strong>Dimagrire gradualmente</strong><span>Deficit sostenibile (-15% kcal)</span></div>
+              </label>
+            </div>
+          </div>
+          <div class="field">
+            <label>Peso obiettivo (kg)</label>
+            <input type="number" id="w-target" step="0.1" min="35" max="180" required />
+          </div>
+        </div>
+
+        <!-- STEP 5: Orari e Turni -->
+        <div class="wizard-step" data-step="5">
+          <div class="field">
+            <label>Come è organizzata la tua settimana?</label>
             <select id="w-schedule">
-              <option value="shifts" selected>Turni a rotazione (Mattina / Pomeriggio / Sera)</option>
-              <option value="fixed">Orario fisso (giornata standard)</option>
+              <option value="fixed">Orario fisso / Giornata standard</option>
+              <option value="smart">Smart Working / Orari flessibili</option>
+              <option value="shifts">Turni a rotazione (Mattina / Pomeriggio / Sera)</option>
             </select>
           </div>
+          <div id="custom-shifts-box" class="hidden" style="background:var(--bg); padding:12px; border-radius:12px; margin-bottom:12px;">
+            <p style="font-size:0.78rem; color:var(--muted); margin-bottom:8px;">Personalizza le etichette dei tuoi 3 turni:</p>
+            <div class="field"><label>Turno 1 (Mattina)</label><input type="text" id="w-shift-m" value="9:00 – 17:30" /></div>
+            <div class="field"><label>Turno 2 (Pomeriggio)</label><input type="text" id="w-shift-p" value="12:30 – 21:00" /></div>
+            <div class="field" style="margin-bottom:0;"><label>Turno 3 (Sera)</label><input type="text" id="w-shift-s" value="16:00 – 24:30" /></div>
+          </div>
           <label class="checkbox-row">
-            <input type="checkbox" id="w-fastfood" checked />
-            <span>Includi opzione <strong>Fast Food / McDonald's</strong> (1–2x/sett.)</span>
+            <input type="checkbox" id="w-fastfood" />
+            <span>Includi opzione <strong>Pasto fuori / Fast Food</strong> gestito (1–2x/sett.)</span>
           </label>
         </div>
 
         <div class="btn-row">
           <button type="button" class="btn-secondary hidden" id="w-prev">Indietro</button>
-          <button type="button" class="btn-primary" id="w-next">Avanti</button>
-          <button type="submit" class="btn-primary hidden" id="w-save">Calcola Piano</button>
+          <button type="button" class="btn-primary" id="w-next">Continua</button>
+          <button type="submit" class="btn-primary hidden" id="w-save">Crea il mio Piano ✨</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- 3. APP PRINCIPALE -->
+  <!-- 3. MENU LATERALE (DRAWER) -->
+  <div id="drawer-overlay" class="drawer-overlay hidden"></div>
+  <aside id="side-drawer" class="side-drawer">
+    <div class="drawer-header">
+      <div class="drawer-avatar" id="drawer-avatar">👤</div>
+      <div>
+        <div class="drawer-name" id="drawer-name">Utente</div>
+        <div class="drawer-email" id="drawer-email">email@esempio.com</div>
+      </div>
+    </div>
+    <div class="drawer-links">
+      <button class="drawer-item" data-drawer-view="oggi">🥗 Piano di Oggi</button>
+      <button class="drawer-item" data-drawer-view="peso">⚖️ Diario Peso</button>
+      <button class="drawer-item" data-drawer-view="profilo">📊 Profilo Energetico</button>
+      <button class="drawer-item" data-drawer-view="regole">💡 Strategie & Regole</button>
+      <hr class="drawer-sep" />
+      <button class="drawer-item" id="drawer-recalc">⚙️ Ricalcola Piano / Wizard</button>
+      <button class="drawer-item danger" id="drawer-logout">🚪 Esci dall'account</button>
+    </div>
+    <div class="drawer-footer">La Mangiatoia • v0.2</div>
+  </aside>
+
+  <!-- 4. APP PRINCIPALE -->
   <div id="app-shell" class="hidden">
     <header>
       <div class="header-top">
-        <h1 id="app-greeting">Ciao</h1>
-        <div class="header-actions">
-          <span class="kcal-badge" id="header-kcal">-- kcal</span>
-          <button class="logout-btn" id="logout-btn">Esci</button>
+        <div class="header-left">
+          <button class="icon-btn" id="menu-btn" aria-label="Apri menu">☰</button>
+          <div>
+            <h1 id="app-greeting">Ciao</h1>
+            <div class="header-sub" id="header-sub">Piano giornaliero</div>
+          </div>
         </div>
+        <span class="kcal-badge" id="header-kcal">-- kcal</span>
       </div>
-      <div class="shift-selector" id="shift-selector">
-        <button class="shift-btn active" data-shift="mattina">Mattina<span>9:00 – 17:30</span></button>
-        <button class="shift-btn" data-shift="pomeriggio">Pomeriggio<span>12:30 – 21:00</span></button>
-        <button class="shift-btn" data-shift="sera">Sera<span>16:00 – 24:30</span></button>
+      <div class="shift-selector hidden" id="shift-selector">
+        <button class="shift-btn active" data-shift="mattina">Mattina<span id="lbl-shift-m">9:00 – 17:30</span></button>
+        <button class="shift-btn" data-shift="pomeriggio">Pomeriggio<span id="lbl-shift-p">12:30 – 21:00</span></button>
+        <button class="shift-btn" data-shift="sera">Sera<span id="lbl-shift-s">16:00 – 24:30</span></button>
       </div>
     </header>
 
@@ -411,26 +268,23 @@
             <span id="current-weight-label">-- kg</span>
           </div>
           <div class="bar-bg"><div class="bar-fill" id="weight-bar" style="width:0%"></div></div>
-          <p style="font-size:0.78rem; color:var(--muted); margin-top:8px;">
-            Pesati 1 volta a settimana al mattino a digiuno per monitorare il trend reale.
-          </p>
+          <p class="muted-note">Pesati 1 volta a settimana al mattino a digiuno per valutare il trend reale.</p>
           <form class="weight-form" id="weight-form">
             <input type="number" id="weight-input" step="0.1" min="35" max="180" placeholder="Nuovo peso (kg)" required />
             <button type="submit" class="btn-primary">Salva</button>
           </form>
         </div>
-
         <div class="card">
-          <div class="meal-title" style="margin-bottom:6px;">Storico pesate (Cloud)</div>
+          <div class="meal-title" style="margin-bottom:6px;">Storico pesate</div>
           <ul class="weight-list" id="weight-list"></ul>
         </div>
       </section>
 
-      <!-- PROFILO ENERGETICO -->
+      <!-- PROFILO -->
       <section id="view-profilo" class="view">
         <div class="card">
-          <div class="meal-title">Profilo Energetico Calcolato</div>
-          <p style="font-size:0.8rem; color:var(--muted); margin-top:2px;" id="profile-summary-sub"></p>
+          <div class="meal-title">Profilo Energetico</div>
+          <p class="muted-note" id="profile-summary-sub"></p>
           <div class="stats-grid">
             <div class="stat-box"><div class="stat-val" id="st-bmi">--</div><div class="stat-lbl">BMI</div></div>
             <div class="stat-box"><div class="stat-val" id="st-bmr">--</div><div class="stat-lbl">BMR (kcal)</div></div>
@@ -439,37 +293,40 @@
         </div>
 
         <div class="card">
-          <div class="meal-title">Target Giornaliero</div>
+          <div class="meal-title">Ripartizione Giornaliera</div>
           <div class="stats-grid">
-            <div class="stat-box"><div class="stat-val" id="st-kcal">--</div><div class="stat-lbl">Calorie</div></div>
+            <div class="stat-box"><div class="stat-val" id="st-kcal">--</div><div class="stat-lbl">Kcal Target</div></div>
             <div class="stat-box"><div class="stat-val" id="st-prot">--</div><div class="stat-lbl">Proteine</div></div>
             <div class="stat-box"><div class="stat-val" id="st-carb">--</div><div class="stat-lbl">Carboidrati</div></div>
           </div>
-          <div class="stats-grid" style="grid-template-columns: 1fr;">
+          <div class="stats-grid" style="grid-template-columns:1fr;">
             <div class="stat-box"><div class="stat-val" id="st-fat">--</div><div class="stat-lbl">Grassi buoni</div></div>
           </div>
         </div>
 
-        <button class="btn-primary" style="width:100%" id="reopen-wizard-btn">⚙️ Modifica dati / Ricalcola Piano</button>
+        <div class="card" id="habits-summary-card">
+          <div class="meal-title" style="margin-bottom:8px;">Focus sulle tue abitudini</div>
+          <div id="habits-advice-list" class="meal-body"></div>
+        </div>
+
+        <button class="btn-primary full" id="reopen-wizard-btn">⚙️ Modifica dati / Ricalcola Piano</button>
       </section>
 
-      <!-- REGOLE -->
+      <!-- REGOLE & STRATEGIE -->
       <section id="view-regole" class="view">
         <div class="card" id="mc-rules-card">
-          <div class="meal-title" style="margin-bottom:8px;">🍔 Regole Pasto Fast Food (1–2x/sett.)</div>
+          <div class="meal-title" style="margin-bottom:8px;">🍔 Gestione Pasto Fuori / Fast Food</div>
           <div class="meal-body">
             <ul>
-              <li><strong>Quando:</strong> sostituisce Pranzo o Cena nei turni più scomodi.</li>
-              <li><strong>Classica (~660–740 kcal):</strong> 1 McChicken / Crispy McBacon / Double Cheeseburger + Patatine piccole.</li>
-              <li><strong>Gourmet (~650–780 kcal):</strong> 1 My Selection o Big Mac + Insalata mista (1 bustina olio EVO).</li>
-              <li><strong>Mista (~570–600 kcal):</strong> 6 Chicken McNuggets + 1 Cheeseburger (+ 1 frutto).</li>
+              <li><strong>Quando:</strong> sostituisce Pranzo o Cena (max 1–2 volte a settimana).</li>
+              <li><strong>Scelta bilanciata:</strong> 1 panino con buona quota proteica (pollo/carne) + contorno piccolo (patatine piccole o insalata).</li>
+              <li><strong>Bevande:</strong> Acqua o Bibite Zero per evitare calorie liquide vuote.</li>
             </ul>
-            <div class="note-box">Sempre con <strong>Acqua o Bibita Zero</strong>. Niente dolci a fine pasto: eventuale gelato max 1 volta/sett. al posto di uno spuntino.</div>
           </div>
         </div>
 
         <div class="card">
-          <div class="meal-title" style="margin-bottom:8px;">📌 Come adattare il piano</div>
+          <div class="meal-title" style="margin-bottom:8px;">📌 Regole del tuo percorso</div>
           <div class="meal-body" id="dynamic-rules-body"></div>
         </div>
       </section>
@@ -479,458 +336,10 @@
       <button class="nav-btn active" data-view="oggi"><span class="icon">🥗</span>Oggi</button>
       <button class="nav-btn" data-view="peso"><span class="icon">⚖️</span>Peso</button>
       <button class="nav-btn" data-view="profilo"><span class="icon">📊</span>Profilo</button>
-      <button class="nav-btn" data-view="regole"><span class="icon">📌</span>Regole</button>
+      <button class="nav-btn" data-view="regole"><span class="icon">💡</span>Strategie</button>
     </nav>
   </div>
 
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import {
-      getAuth, onAuthStateChanged, signInWithEmailAndPassword,
-      createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, signOut
-    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-    import {
-      getFirestore, doc, getDoc, setDoc
-    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-
-    const firebaseConfig = {
-      apiKey: "AIzaSyCgNMnl1P9hT-R7oU1M9DWT6QTTFV9d8Bo",
-      authDomain: "la-mangiatoia.firebaseapp.com",
-      projectId: "la-mangiatoia",
-      storageBucket: "la-mangiatoia.firebasestorage.app",
-      messagingSenderId: "145986100247",
-      appId: "1:145986100247:web:dc72f5696442e6cf5e5052"
-    };
-
-    const app = initializeApp(firebaseConfig);
-    const auth = getAuth(app);
-    const db = getFirestore(app);
-    const googleProvider = new GoogleAuthProvider();
-
-    // === MOTORE DETERMINISTICO ===
-    function round5(n) { return Math.max(5, Math.round(n / 5) * 5); }
-
-    function calculateEnergyProfile(p) {
-      const bmr = p.sex === 'M'
-        ? (10 * p.startWeight) + (6.25 * p.height) - (5 * p.age) + 5
-        : (10 * p.startWeight) + (6.25 * p.height) - (5 * p.age) - 161;
-
-      const workMult = { sedentario: 1.25, attivo: 1.48, pesante: 1.65 }[p.work] || 1.35;
-      const trainAdd = { '0': 0, '2': 0.08, '4': 0.16, '6': 0.24 }[String(p.training)] || 0;
-      const tdee = Math.round(bmr * (workMult + trainAdd));
-
-      const goalFactor = { bulk: 1.12, maintain: 1.0, recomp: 0.95, cut: 0.85 }[p.goal] || 1.0;
-      const targetKcal = Math.round((tdee * goalFactor) / 10) * 10;
-
-      const protPerKg = (p.goal === 'cut' || p.goal === 'recomp') ? 2.0 : 1.8;
-      const protein = Math.round(p.startWeight * protPerKg);
-      const fat = Math.round((targetKcal * 0.28) / 9);
-      const carbs = Math.max(80, Math.round((targetKcal - (protein * 4) - (fat * 9)) / 4));
-      const bmi = +(p.startWeight / Math.pow(p.height / 100, 2)).toFixed(1);
-
-      return { bmi, bmr: Math.round(bmr), tdee, targetKcal, protein, fat, carbs };
-    }
-
-    function buildMealsForProfile(p, calc) {
-      // Fattore di scala rispetto a una base di 2150 kcal
-      const s = Math.max(0.65, Math.min(1.5, calc.targetKcal / 2150));
-      const mcOpt = {
-        label: '🍔 Fast Food',
-        isMc: true,
-        html: '<ul><li><strong>Classica:</strong> McChicken / Crispy McBacon / Double Cheeseburger + Patatine piccole</li><li><strong>Gourmet:</strong> My Selection o Big Mac + Insalata (1 bustina olio EVO)</li><li><strong>Mista:</strong> 6 McNuggets + 1 Cheeseburger</li></ul><div class="note-box">Acqua o Bibita Zero. Max 1–2 volte/settimana.</div>'
-      };
-
-      const pranzoOpts = [
-        {
-          label: 'Casa (Pasta)',
-          html: `<ul><li><strong>${round5(90 * s)} g</strong> pasta, riso o farro + verdure a piacere</li><li><strong>1 proteina:</strong> ${round5(100 * s)} g tonno naturale / ${round5(100 * s)} g pollo o macinato magro / ${round5(100 * s)} g ricotta + 20 g parmigiano / ${round5(110 * s)} g salmone fresco</li><li><strong>${round5(15 * s)} g</strong> olio EVO + <strong>${round5(15 * s)} g</strong> parmigiano</li></ul>`
-        },
-        {
-          label: 'Piadina',
-          html: `<ul><li><strong>1 piadina</strong> (${round5(75 * s)} g)</li><li><strong>${round5(100 * s)} g</strong> pollo o tacchino + <strong>${round5(40 * s)} g</strong> formaggio spalmabile o mozzarella</li><li>Verdure + <strong>${round5(10 * s)} g</strong> olio EVO + 1 frutto</li></ul>`
-        },
-        {
-          label: 'Piatto freddo',
-          html: `<ul><li><strong>${round5(90 * s)} g</strong> riso, cous cous o pasta fredda</li><li><strong>${round5(100 * s)} g</strong> tonno, pollo, feta o mozzarella</li><li>Verdure + <strong>${round5(15 * s)} g</strong> olio EVO</li></ul>`
-        }
-      ];
-      if (p.includeFastFood) pranzoOpts.push(mcOpt);
-
-      const cenaOpts = [
-        {
-          label: 'Completa a casa',
-          html: `<ul><li><strong>Proteina:</strong> ${round5(140 * s)} g pollo/tacchino/carne magra | ${round5(170 * s)} g pesce bianco/gamberi (${round5(130 * s)} g salmone) | 2 uova + ${round5(40 * s)} g bresaola/crudo</li><li><strong>Carboidrati:</strong> ${round5(80 * s)} g pane | ${round5(270 * s)} g patate | ${round5(70 * s)} g riso/pasta</li><li><strong>Contorno:</strong> verdure + <strong>${round5(15 * s)} g</strong> olio EVO</li></ul>`
-        }
-      ];
-      if (p.includeFastFood) cenaOpts.push(mcOpt);
-
-      return {
-        colazione: {
-          title: 'Colazione', kcal: `~${Math.round(calc.targetKcal * 0.22)} kcal`,
-          options: [
-            { label: 'A • Dolce', html: `<ul><li><strong>${round5(200 * s)} ml</strong> latte (intero o parz. scremato)</li><li><strong>${round5(50 * s)} g</strong> pane (o fette biscottate) + <strong>${round5(50 * s)} g</strong> ricotta + <strong>${round5(20 * s)} g</strong> marmellata</li><li><strong>${round5(10 * s)} g</strong> mandorle o noci</li></ul>` },
-            { label: 'B • Yogurt', html: `<ul><li><strong>${round5(170 * s)} g</strong> yogurt greco</li><li><strong>${round5(50 * s)} g</strong> avena o muesli croccante</li><li><strong>${round5(15 * s)} g</strong> cioccolato fondente (o miele) + <strong>${round5(10 * s)} g</strong> frutta secca</li></ul>` },
-            { label: 'C • Salata', html: `<ul><li><strong>${round5(70 * s)} g</strong> pane</li><li><strong>${round5(50 * s)} g</strong> prosciutto cotto o fesa + <strong>${round5(30 * s)} g</strong> formaggio</li><li><strong>${round5(150 * s)} ml</strong> latte o cappuccino</li></ul>` }
-          ]
-        },
-        spuntino1: {
-          title: 'Spuntino 1', kcal: `~${Math.round(calc.targetKcal * 0.11)} kcal`,
-          options: [
-            { label: 'A • Frutta & Secca', html: `<ul><li><strong>1 frutto medio</strong> (banana, mela o pera)</li><li><strong>${round5(25 * s)} g</strong> frutta secca (mandorle, noci, anacardi)</li></ul>` },
-            { label: 'B • Yogurt & Taralli', html: `<ul><li><strong>${round5(150 * s)} g</strong> yogurt</li><li><strong>${round5(30 * s)} g</strong> taralli o cracker</li></ul>` }
-          ]
-        },
-        pranzo: { title: 'Pranzo', kcal: `~${Math.round(calc.targetKcal * 0.30)} kcal`, options: pranzoOpts },
-        spuntino2: {
-          title: 'Spuntino 2', kcal: `~${Math.round(calc.targetKcal * 0.11)} kcal`,
-          options: [
-            { label: 'A • Parmigiano', html: `<ul><li><strong>${round5(30 * s)} g</strong> parmigiano o grana</li><li><strong>${round5(35 * s)} g</strong> pane, taralli o cracker</li></ul>` },
-            { label: 'B • Burro arachidi', html: `<ul><li><strong>${round5(40 * s)} g</strong> pane</li><li><strong>${round5(20 * s)} g</strong> burro d’arachidi 100% + 1 cucchiaino miele</li></ul>` },
-            { label: 'C • Al volo', html: `<ul><li><strong>1 yogurt da bere</strong> intero o proteico</li><li><strong>${round5(20 * s)} g</strong> frutta secca</li></ul>` }
-          ]
-        },
-        cena: { title: 'Cena', kcal: `~${Math.round(calc.targetKcal * 0.26)} kcal`, options: cenaOpts }
-      };
-    }
-
-    const SCHEDULES = {
-      fixed: [
-        { id: 'colazione', time: '07:30 • Mattina' },
-        { id: 'spuntino1', time: '10:30 • Metà mattina' },
-        { id: 'pranzo', time: '13:00 • Pranzo' },
-        { id: 'spuntino2', time: '16:30 • Pomeriggio' },
-        { id: 'cena', time: '20:00 • Cena' }
-      ],
-      mattina: [
-        { id: 'colazione', time: '07:45 • Prima del turno' },
-        { id: 'spuntino1', time: '11:00 • Metà mattina' },
-        { id: 'pranzo', time: '13:30 • Pausa lavoro' },
-        { id: 'spuntino2', time: '16:30 • In turno' },
-        { id: 'cena', time: '19:45 • A casa' }
-      ],
-      pomeriggio: [
-        { id: 'colazione', time: '08:30 • A casa' },
-        { id: 'pranzo', time: '11:30 • Pranzo anticipato' },
-        { id: 'spuntino1', time: '15:30 • In turno' },
-        { id: 'spuntino2', time: '18:30 • Pausa lavoro' },
-        { id: 'cena', time: '21:30 • Al rientro' }
-      ],
-      sera: [
-        { id: 'colazione', time: '09:30 • A casa' },
-        { id: 'pranzo', time: '13:30 • A casa' },
-        { id: 'spuntino1', time: '18:00 • In turno' },
-        { id: 'cena', time: '20:30 • Pausa lavoro' },
-        { id: 'spuntino2', time: '23:00 • Se hai fame' }
-      ]
-    };
-
-    const todayKey = new Date().toISOString().slice(0, 10);
-    let currentUser = null;
-    let userProfile = null;
-    let todayDone = {};
-    let isRegisterMode = false;
-    let wizardStep = 1;
-
-    const authScreen = document.getElementById('auth-screen');
-    const wizardScreen = document.getElementById('wizard-screen');
-    const appShell = document.getElementById('app-shell');
-    const authError = document.getElementById('auth-error');
-
-    // === AUTH ===
-    document.getElementById('auth-toggle-btn').addEventListener('click', () => {
-      isRegisterMode = !isRegisterMode;
-      document.getElementById('auth-title').textContent = isRegisterMode ? 'Crea Account' : 'Accedi al Piano';
-      document.getElementById('auth-submit-btn').textContent = isRegisterMode ? 'Registrati' : 'Accedi';
-      document.getElementById('auth-switch-text').textContent = isRegisterMode ? 'Hai già un account?' : 'Non hai un account?';
-      document.getElementById('auth-toggle-btn').textContent = isRegisterMode ? 'Accedi' : 'Registrati';
-      authError.style.display = 'none';
-    });
-
-    document.getElementById('auth-form').addEventListener('submit', async e => {
-      e.preventDefault();
-      authError.style.display = 'none';
-      const email = document.getElementById('auth-email').value.trim();
-      const pass = document.getElementById('auth-password').value;
-      try {
-        if (isRegisterMode) await createUserWithEmailAndPassword(auth, email, pass);
-        else await signInWithEmailAndPassword(auth, email, pass);
-      } catch (err) {
-        authError.textContent = 'Errore: ' + err.message;
-        authError.style.display = 'block';
-      }
-    });
-
-    document.getElementById('google-btn').addEventListener('click', async () => {
-      try { await signInWithPopup(auth, googleProvider); }
-      catch (err) { authError.textContent = 'Errore Google: ' + err.message; authError.style.display = 'block'; }
-    });
-
-    document.getElementById('logout-btn').addEventListener('click', () => signOut(auth));
-
-    // === WIZARD LOGIC ===
-    const stepSubtitles = {
-      1: 'Step 1 di 4 • Dati fisici',
-      2: 'Step 2 di 4 • Stile di vita e lavoro',
-      3: 'Step 3 di 4 • Obiettivo',
-      4: 'Step 4 di 4 • Orari e preferenze'
-    };
-
-    function updateWizardUI() {
-      document.getElementById('wizard-subtitle').textContent = stepSubtitles[wizardStep];
-      document.querySelectorAll('.wizard-step').forEach(el => el.classList.toggle('active', Number(el.dataset.step) === wizardStep));
-      document.querySelectorAll('.step-dot').forEach(el => el.classList.toggle('active', Number(el.dataset.dot) <= wizardStep));
-      document.getElementById('w-prev').classList.toggle('hidden', wizardStep === 1);
-      document.getElementById('w-next').classList.toggle('hidden', wizardStep === 4);
-      document.getElementById('w-save').classList.toggle('hidden', wizardStep !== 4);
-    }
-
-    document.getElementById('w-next').addEventListener('click', () => {
-      if (wizardStep < 4) { wizardStep++; updateWizardUI(); }
-    });
-    document.getElementById('w-prev').addEventListener('click', () => {
-      if (wizardStep > 1) { wizardStep--; updateWizardUI(); }
-    });
-
-    function openWizard(prefill) {
-      wizardStep = 1;
-      if (prefill) {
-        document.getElementById('w-name').value = prefill.name || '';
-        document.getElementById('w-sex').value = prefill.sex || 'F';
-        document.getElementById('w-age').value = prefill.age || 35;
-        document.getElementById('w-height').value = prefill.height || 170;
-        document.getElementById('w-weight').value = prefill.startWeight || 50.5;
-        document.getElementById('w-work').value = prefill.work || 'attivo';
-        document.getElementById('w-training').value = String(prefill.training ?? '0');
-        document.getElementById('w-goal').value = prefill.goal || 'bulk';
-        document.getElementById('w-target').value = prefill.targetWeight || 56;
-        document.getElementById('w-schedule').value = prefill.scheduleType || 'shifts';
-        document.getElementById('w-fastfood').checked = prefill.includeFastFood !== false;
-      }
-      updateWizardUI();
-      appShell.classList.add('hidden');
-      wizardScreen.classList.remove('hidden');
-    }
-
-    document.getElementById('reopen-wizard-btn').addEventListener('click', () => openWizard(userProfile));
-
-    document.getElementById('wizard-form').addEventListener('submit', async e => {
-      e.preventDefault();
-      const startWeight = parseFloat(document.getElementById('w-weight').value);
-      const existingWeights = (userProfile && userProfile.weights && userProfile.weights.length)
-        ? userProfile.weights
-        : [{ date: todayKey, val: startWeight }];
-
-      userProfile = {
-        name: document.getElementById('w-name').value.trim(),
-        sex: document.getElementById('w-sex').value,
-        age: Number(document.getElementById('w-age').value),
-        height: Number(document.getElementById('w-height').value),
-        startWeight,
-        work: document.getElementById('w-work').value,
-        training: Number(document.getElementById('w-training').value),
-        goal: document.getElementById('w-goal').value,
-        targetWeight: parseFloat(document.getElementById('w-target').value),
-        scheduleType: document.getElementById('w-schedule').value,
-        includeFastFood: document.getElementById('w-fastfood').checked,
-        shift: (userProfile && userProfile.shift) || 'mattina',
-        selectedOpt: (userProfile && userProfile.selectedOpt) || {},
-        weights: existingWeights
-      };
-
-      await setDoc(doc(db, 'users', currentUser.uid), userProfile, { merge: true });
-      wizardScreen.classList.add('hidden');
-      appShell.classList.remove('hidden');
-      renderAll();
-    });
-
-    // === STATE & RENDER ===
-    onAuthStateChanged(auth, async user => {
-      currentUser = user;
-      if (!user) {
-        authScreen.classList.remove('hidden');
-        wizardScreen.classList.add('hidden');
-        appShell.classList.add('hidden');
-        return;
-      }
-      authScreen.classList.add('hidden');
-      const snap = await getDoc(doc(db, 'users', user.uid));
-      if (!snap.exists() || !snap.data().work) {
-        openWizard(snap.exists() ? snap.data() : null);
-      } else {
-        userProfile = snap.data();
-        const logSnap = await getDoc(doc(db, 'users', user.uid, 'dailyLogs', todayKey));
-        todayDone = logSnap.exists() ? (logSnap.data().done || {}) : {};
-        wizardScreen.classList.add('hidden');
-        appShell.classList.remove('hidden');
-        renderAll();
-      }
-    });
-
-    async function saveProfile() {
-      await setDoc(doc(db, 'users', currentUser.uid), userProfile, { merge: true });
-    }
-    async function saveDailyLog() {
-      await setDoc(doc(db, 'users', currentUser.uid, 'dailyLogs', todayKey), { done: todayDone }, { merge: true });
-    }
-
-    function renderAll() {
-      const calc = calculateEnergyProfile(userProfile);
-      document.getElementById('app-greeting').textContent = `Ciao, ${userProfile.name}`;
-      document.getElementById('header-kcal').textContent = `${calc.targetKcal} kcal`;
-      document.getElementById('shift-selector').classList.toggle('hidden', userProfile.scheduleType === 'fixed');
-
-      renderMeals(calc);
-      renderWeights();
-      renderProfileStats(calc);
-      renderRules();
-    }
-
-    function renderMeals(calc) {
-      const meals = buildMealsForProfile(userProfile, calc);
-      const schedule = userProfile.scheduleType === 'fixed'
-        ? SCHEDULES.fixed
-        : SCHEDULES[userProfile.shift || 'mattina'];
-
-      const container = document.getElementById('meals-container');
-      container.innerHTML = '';
-      let doneCount = 0;
-
-      schedule.forEach(item => {
-        const meal = meals[item.id];
-        const isDone = !!todayDone[item.id];
-        if (isDone) doneCount++;
-        let optIdx = (userProfile.selectedOpt && userProfile.selectedOpt[item.id]) || 0;
-        if (optIdx >= meal.options.length) optIdx = 0;
-
-        const card = document.createElement('div');
-        card.className = 'card meal-card' + (isDone ? ' done' : '');
-        const tabsHtml = meal.options.map((opt, idx) => `
-          <button class="opt-btn ${opt.isMc ? 'mc-btn' : ''} ${idx === optIdx ? 'active' : ''}"
-                  data-meal="${item.id}" data-idx="${idx}">${opt.label}</button>
-        `).join('');
-
-        card.innerHTML = `
-          <div class="meal-header">
-            <div class="meal-title-wrap">
-              <span class="meal-time">${item.time}</span>
-              <div class="meal-title">${meal.title}</div>
-              <div class="meal-kcal">${meal.kcal}</div>
-            </div>
-            <button class="check-btn" data-check="${item.id}">✓</button>
-          </div>
-          <div class="option-tabs">${tabsHtml}</div>
-          <div class="meal-body">${meal.options[optIdx].html}</div>
-        `;
-        container.appendChild(card);
-      });
-
-      document.getElementById('progress-text').textContent = `${doneCount} / ${schedule.length}`;
-      document.getElementById('progress-bar').style.width = `${(doneCount / schedule.length) * 100}%`;
-      document.querySelectorAll('.shift-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.shift === (userProfile.shift || 'mattina'));
-      });
-    }
-
-    function renderWeights() {
-      const list = document.getElementById('weight-list');
-      list.innerHTML = '';
-      const weights = userProfile.weights || [];
-      const latest = weights.length ? weights[0].val : userProfile.startWeight;
-      const start = userProfile.startWeight;
-      const target = userProfile.targetWeight;
-
-      document.getElementById('target-weight-title').textContent = `Obiettivo (${target.toFixed(1).replace('.', ',')} kg)`;
-      document.getElementById('current-weight-label').textContent = `${latest.toFixed(1).replace('.', ',')} kg`;
-
-      let pct = 100;
-      if (target !== start) {
-        pct = Math.max(0, Math.min(100, ((latest - start) / (target - start)) * 100));
-      }
-      document.getElementById('weight-bar').style.width = `${pct}%`;
-
-      weights.forEach((w, i) => {
-        const li = document.createElement('li');
-        li.className = 'weight-item';
-        const d = new Date(w.date).toLocaleDateString('it-IT', { day: '2-digit', month: 'short' });
-        li.innerHTML = `
-          <span><strong>${w.val.toFixed(1).replace('.', ',')} kg</strong> <span style="color:var(--muted); font-size:0.8rem;">• ${d}</span></span>
-          <button class="del-btn" data-delweight="${i}">Elimina</button>
-        `;
-        list.appendChild(li);
-      });
-    }
-
-    function renderProfileStats(calc) {
-      const goalLabels = { bulk: 'Aumento peso', maintain: 'Mantenimento', recomp: 'Ricomposizione', cut: 'Dimagrimento' };
-      document.getElementById('profile-summary-sub').textContent =
-        `${userProfile.height} cm • ${userProfile.age} anni • Obiettivo: ${goalLabels[userProfile.goal]}`;
-      document.getElementById('st-bmi').textContent = calc.bmi;
-      document.getElementById('st-bmr').textContent = calc.bmr;
-      document.getElementById('st-tdee').textContent = calc.tdee;
-      document.getElementById('st-kcal').textContent = calc.targetKcal;
-      document.getElementById('st-prot').textContent = `${calc.protein} g`;
-      document.getElementById('st-carb').textContent = `${calc.carbs} g`;
-      document.getElementById('st-fat').textContent = `${calc.fat} g`;
-    }
-
-    function renderRules() {
-      document.getElementById('mc-rules-card').classList.toggle('hidden', !userProfile.includeFastFood);
-      const body = document.getElementById('dynamic-rules-body');
-      if (userProfile.goal === 'bulk') {
-        body.innerHTML = '<ul><li>Tutti i pesi di pasta, riso, carne e pesce sono <strong>a crudo</strong>.</li><li>Target salita peso: <strong>+200 / +300 g a settimana</strong>.</li><li>Se dopo 2 settimane il peso è fermo, aggiungi +10 g olio EVO e +15 g frutta secca al giorno.</li></ul>';
-      } else if (userProfile.goal === 'cut') {
-        body.innerHTML = '<ul><li>Tutti i pesi sono <strong>a crudo</strong>.</li><li>Target calo peso: <strong>-300 / -500 g a settimana</strong>.</li><li>Mantieni alte le proteine e l’idratazione; se il peso resta fermo per 2 settimane, ricalcola il piano dalla scheda Profilo.</li></ul>';
-      } else {
-        body.innerHTML = '<ul><li>Tutti i pesi di pasta, riso, carne e pesce sono <strong>a crudo</strong>.</li><li>Monitora il peso 1 volta a settimana: se oscilla entro ±0,5 kg sei perfettamente in linea con il mantenimento.</li></ul>';
-      }
-    }
-
-    // === EVENTI ===
-    document.addEventListener('click', async e => {
-      if (e.target.closest('.shift-btn')) {
-        userProfile.shift = e.target.closest('.shift-btn').dataset.shift;
-        renderMeals(calculateEnergyProfile(userProfile));
-        await saveProfile();
-      }
-      if (e.target.dataset.check) {
-        const id = e.target.dataset.check;
-        todayDone[id] = !todayDone[id];
-        renderMeals(calculateEnergyProfile(userProfile));
-        await saveDailyLog();
-      }
-      if (e.target.dataset.meal) {
-        userProfile.selectedOpt = userProfile.selectedOpt || {};
-        userProfile.selectedOpt[e.target.dataset.meal] = Number(e.target.dataset.idx);
-        renderMeals(calculateEnergyProfile(userProfile));
-        await saveProfile();
-      }
-      if (e.target.dataset.delweight !== undefined) {
-        userProfile.weights.splice(Number(e.target.dataset.delweight), 1);
-        renderWeights();
-        await saveProfile();
-      }
-      if (e.target.closest('.nav-btn')) {
-        const view = e.target.closest('.nav-btn').dataset.view;
-        document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === view));
-        document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === `view-${view}`));
-      }
-    });
-
-    document.getElementById('weight-form').addEventListener('submit', async e => {
-      e.preventDefault();
-      const val = parseFloat(document.getElementById('weight-input').value);
-      if (!isNaN(val)) {
-        userProfile.weights = userProfile.weights || [];
-        userProfile.weights.unshift({ date: new Date().toISOString().slice(0, 10), val });
-        document.getElementById('weight-input').value = '';
-        renderWeights();
-        await saveProfile();
-      }
-    });
-
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('sw.js').catch(() => {});
-    }
-  </script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>
