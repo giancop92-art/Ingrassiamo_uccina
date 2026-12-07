@@ -32,8 +32,57 @@ let selectedMealsCount = 5;
 
 const authScreen = document.getElementById('auth-screen');
 const wizardScreen = document.getElementById('wizard-screen');
+const revealScreen = document.getElementById('reveal-screen');
 const appShell = document.getElementById('app-shell');
 const authError = document.getElementById('auth-error');
+
+// === ANIMAZIONI GSAP HELPER ===
+const hasGsap = () => typeof window.gsap !== 'undefined';
+
+function animateWizardStep(stepEl, direction = 1) {
+  if (!hasGsap() || !stepEl) return;
+  const xOffset = direction >= 0 ? 42 : -42;
+  window.gsap.fromTo(
+    stepEl,
+    { opacity: 0, x: xOffset },
+    { opacity: 1, x: 0, duration: 0.36, ease: "power3.out" }
+  );
+
+  const items = stepEl.querySelectorAll('.anim-item');
+  if (items.length) {
+    window.gsap.fromTo(
+      items,
+      { opacity: 0, y: 14, scale: 0.98 },
+      { opacity: 1, y: 0, scale: 1, duration: 0.34, stagger: 0.055, ease: "back.out(1.2)", clearProps: "transform" }
+    );
+  }
+}
+
+function animateCounter(el, target, decimals = 0, suffix = '') {
+  if (!hasGsap()) {
+    el.textContent = `${target.toFixed(decimals)}${suffix}`;
+    return;
+  }
+  const obj = { val: 0 };
+  window.gsap.to(obj, {
+    val: target,
+    duration: 1.15,
+    ease: "power2.out",
+    onUpdate: () => {
+      el.textContent = `${obj.val.toFixed(decimals)}${suffix}`;
+    }
+  });
+}
+
+function fireConfetti() {
+  if (typeof window.confetti !== 'function') return;
+  window.confetti({
+    particleCount: 75,
+    spread: 68,
+    origin: { y: 0.62 },
+    colors: ['#1b4332', '#2d6a4f', '#52b788', '#e07a5f', '#f4a261']
+  });
+}
 
 // === MOTORE DI CALCOLO & SUGGERIMENTO ===
 function round5(n) { return Math.max(5, Math.round(n / 5) * 5); }
@@ -94,7 +143,6 @@ function getGoalRecommendation(height, weight, training) {
 function buildMealsForProfile(p, calc) {
   const count = p.mealsCount || 5;
   const s = Math.max(0.65, Math.min(1.5, calc.targetKcal / 2150));
-  // Se fa 3 o 4 pasti, ridistribuisce le calorie degli spuntini sui pasti principali
   const mainBoost = count === 3 ? 1.22 : (count === 4 ? 1.11 : 1.0);
   const sm = s * mainBoost;
 
@@ -251,15 +299,27 @@ const WIZARD_META = {
   5: { title: 'Orari e organizzazione', sub: 'Adattiamo i pasti alla tua settimana reale.' }
 };
 
-function updateWizardUI() {
+function updateWizardUI(direction = 1) {
   const pct = wizardStep * 20;
   document.getElementById('wizard-step-label').textContent = `Step ${wizardStep} di 5`;
   document.getElementById('wizard-pct').textContent = `${pct}%`;
-  document.getElementById('wizard-bar').style.width = `${pct}%`;
+
+  if (hasGsap()) {
+    window.gsap.to('#wizard-bar', { width: `${pct}%`, duration: 0.45, ease: "power2.out" });
+  } else {
+    document.getElementById('wizard-bar').style.width = `${pct}%`;
+  }
+
   document.getElementById('wizard-title').textContent = WIZARD_META[wizardStep].title;
   document.getElementById('wizard-sub').textContent = WIZARD_META[wizardStep].sub;
 
-  document.querySelectorAll('.wizard-step').forEach(el => el.classList.toggle('active', Number(el.dataset.step) === wizardStep));
+  let activeStepEl = null;
+  document.querySelectorAll('.wizard-step').forEach(el => {
+    const isActive = Number(el.dataset.step) === wizardStep;
+    el.classList.toggle('active', isActive);
+    if (isActive) activeStepEl = el;
+  });
+
   document.getElementById('w-prev').classList.toggle('hidden', wizardStep === 1);
   document.getElementById('w-next').classList.toggle('hidden', wizardStep === 5);
   document.getElementById('w-save').classList.toggle('hidden', wizardStep !== 5);
@@ -286,6 +346,8 @@ function updateWizardUI() {
       document.getElementById('w-target').value = rec.target;
     }
   }
+
+  animateWizardStep(activeStepEl, direction);
 }
 
 document.getElementById('w-next').addEventListener('click', () => {
@@ -293,10 +355,11 @@ document.getElementById('w-next').addEventListener('click', () => {
     document.getElementById('w-name').focus();
     return;
   }
-  if (wizardStep < 5) { wizardStep++; updateWizardUI(); }
+  if (wizardStep < 5) { wizardStep++; updateWizardUI(1); }
 });
+
 document.getElementById('w-prev').addEventListener('click', () => {
-  if (wizardStep > 1) { wizardStep--; updateWizardUI(); }
+  if (wizardStep > 1) { wizardStep--; updateWizardUI(-1); }
 });
 
 document.getElementById('habits-chips').addEventListener('click', e => {
@@ -307,6 +370,9 @@ document.getElementById('habits-chips').addEventListener('click', e => {
   else selectedHabits.add(h);
   btn.classList.toggle('active', selectedHabits.has(h));
   if (h === 'fastfood') document.getElementById('w-fastfood').checked = selectedHabits.has('fastfood');
+  if (hasGsap()) {
+    window.gsap.fromTo(btn, { scale: 0.92 }, { scale: 1, duration: 0.25, ease: "back.out(2)" });
+  }
 });
 
 document.getElementById('meals-count-seg').addEventListener('click', e => {
@@ -314,10 +380,18 @@ document.getElementById('meals-count-seg').addEventListener('click', e => {
   if (!btn) return;
   selectedMealsCount = Number(btn.dataset.meals);
   document.querySelectorAll('#meals-count-seg .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+  if (hasGsap()) {
+    window.gsap.fromTo(btn, { scale: 0.94 }, { scale: 1, duration: 0.22, ease: "back.out(2)" });
+  }
 });
 
 document.getElementById('w-schedule').addEventListener('change', e => {
-  document.getElementById('custom-shifts-box').classList.toggle('hidden', e.target.value !== 'shifts');
+  const box = document.getElementById('custom-shifts-box');
+  const show = e.target.value === 'shifts';
+  box.classList.toggle('hidden', !show);
+  if (show && hasGsap()) {
+    window.gsap.fromTo(box, { opacity: 0, y: -8 }, { opacity: 1, y: 0, duration: 0.28, ease: "power2.out" });
+  }
 });
 
 function openWizard(prefill) {
@@ -348,12 +422,14 @@ function openWizard(prefill) {
   document.querySelectorAll('#habits-chips .chip').forEach(c => c.classList.toggle('active', selectedHabits.has(c.dataset.habit)));
   document.querySelectorAll('#meals-count-seg .seg-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.meals) === selectedMealsCount));
 
-  updateWizardUI();
   closeDrawer();
   appShell.classList.add('hidden');
+  revealScreen.classList.add('hidden');
   wizardScreen.classList.remove('hidden');
+  updateWizardUI(1);
 }
 
+// === REVEAL ANIMATO AL SALVATAGGIO WIZARD ===
 document.getElementById('wizard-form').addEventListener('submit', async e => {
   e.preventDefault();
   const startWeight = parseFloat(document.getElementById('w-weight').value);
@@ -386,8 +462,35 @@ document.getElementById('wizard-form').addEventListener('submit', async e => {
     schemaVersion: 2
   };
 
-  await setDoc(doc(db, 'users', currentUser.uid), userProfile, { merge: true });
+  // Mostra schermata di calcolo
   wizardScreen.classList.add('hidden');
+  revealScreen.classList.remove('hidden');
+  document.getElementById('reveal-loading').classList.remove('hidden');
+  document.getElementById('reveal-result').classList.add('hidden');
+
+  await setDoc(doc(db, 'users', currentUser.uid), userProfile, { merge: true });
+  const calc = calculateEnergyProfile(userProfile);
+
+  setTimeout(() => {
+    document.getElementById('reveal-loading').classList.add('hidden');
+    const resEl = document.getElementById('reveal-result');
+    resEl.classList.remove('hidden');
+    document.getElementById('reveal-title').textContent = `Ottimo, ${userProfile.name}!`;
+
+    if (hasGsap()) {
+      window.gsap.fromTo(resEl, { opacity: 0, scale: 0.92 }, { opacity: 1, scale: 1, duration: 0.45, ease: "back.out(1.4)" });
+    }
+
+    animateCounter(document.getElementById('rev-kcal'), calc.targetKcal, 0, '');
+    animateCounter(document.getElementById('rev-bmi'), calc.bmi, 1, '');
+    animateCounter(document.getElementById('rev-tdee'), calc.tdee, 0, '');
+    animateCounter(document.getElementById('rev-prot'), calc.protein, 0, ' g');
+    fireConfetti();
+  }, 1150);
+});
+
+document.getElementById('reveal-start-btn').addEventListener('click', () => {
+  revealScreen.classList.add('hidden');
   appShell.classList.remove('hidden');
   renderAll();
 });
@@ -407,7 +510,15 @@ document.getElementById('drawer-logout').addEventListener('click', () => { close
 
 function switchView(view) {
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === view));
-  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === `view-${view}`));
+  let activeView = null;
+  document.querySelectorAll('.view').forEach(v => {
+    const isAct = v.id === `view-${view}`;
+    v.classList.toggle('active', isAct);
+    if (isAct) activeView = v;
+  });
+  if (hasGsap() && activeView) {
+    window.gsap.fromTo(activeView, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.25, ease: "power2.out" });
+  }
   closeDrawer();
 }
 
@@ -417,6 +528,7 @@ onAuthStateChanged(auth, async user => {
   if (!user) {
     authScreen.classList.remove('hidden');
     wizardScreen.classList.add('hidden');
+    revealScreen.classList.add('hidden');
     appShell.classList.add('hidden');
     return;
   }
@@ -431,6 +543,7 @@ onAuthStateChanged(auth, async user => {
     const logSnap = await getDoc(doc(db, 'users', user.uid, 'dailyLogs', todayKey));
     todayDone = logSnap.exists() ? (logSnap.data().done || {}) : {};
     wizardScreen.classList.add('hidden');
+    revealScreen.classList.add('hidden');
     appShell.classList.remove('hidden');
     renderAll();
   }
