@@ -4,7 +4,7 @@ import {
   createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, signOut
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  getFirestore, doc, getDoc, setDoc
+  getFirestore, doc, getDoc, setDoc, collection, getDocs
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -21,10 +21,21 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 const googleProvider = new GoogleAuthProvider();
 
-const todayKey = new Date().toISOString().slice(0, 10);
+function toDateKey(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+const todayKey = toDateKey(new Date());
+let activeDateKey = todayKey;
 let currentUser = null;
 let userProfile = null;
-let todayDone = {};
+let activeLog = { meals: {}, water: 0, energy: '' };
+let loggedDatesCache = new Set();
+let celebratedDays = new Set();
+let noteTimers = {};
 let isRegisterMode = false;
 let wizardStep = 1;
 let selectedHabits = new Set();
@@ -39,15 +50,24 @@ const authError = document.getElementById('auth-error');
 // === ANIMAZIONI GSAP HELPER ===
 const hasGsap = () => typeof window.gsap !== 'undefined';
 
+function popEl(el) {
+  if (!hasGsap() || !el) return;
+  window.gsap.fromTo(el, { scale: 0.9 }, { scale: 1, duration: 0.28, ease: "back.out(2.2)", clearProps: "transform" });
+}
+
+function animateBar(selector, pct) {
+  if (hasGsap()) {
+    window.gsap.to(selector, { width: `${pct}%`, duration: 0.45, ease: "power2.out" });
+  } else {
+    const el = document.querySelector(selector);
+    if (el) el.style.width = `${pct}%`;
+  }
+}
+
 function animateWizardStep(stepEl, direction = 1) {
   if (!hasGsap() || !stepEl) return;
   const xOffset = direction >= 0 ? 42 : -42;
-  window.gsap.fromTo(
-    stepEl,
-    { opacity: 0, x: xOffset },
-    { opacity: 1, x: 0, duration: 0.36, ease: "power3.out" }
-  );
-
+  window.gsap.fromTo(stepEl, { opacity: 0, x: xOffset }, { opacity: 1, x: 0, duration: 0.36, ease: "power3.out" });
   const items = stepEl.querySelectorAll('.anim-item');
   if (items.length) {
     window.gsap.fromTo(
@@ -58,28 +78,31 @@ function animateWizardStep(stepEl, direction = 1) {
   }
 }
 
+function animateMealsList(direction = 0) {
+  if (!hasGsap()) return;
+  const cards = document.querySelectorAll('#meals-container .meal-card');
+  if (!cards.length) return;
+  const xOffset = direction === 0 ? 0 : (direction > 0 ? 32 : -32);
+  window.gsap.fromTo(
+    cards,
+    { opacity: 0, x: xOffset, y: direction === 0 ? 12 : 0 },
+    { opacity: 1, x: 0, y: 0, duration: 0.34, stagger: 0.05, ease: "power2.out", clearProps: "transform" }
+  );
+}
+
 function animateCounter(el, target, decimals = 0, suffix = '') {
-  if (!hasGsap()) {
-    el.textContent = `${target.toFixed(decimals)}${suffix}`;
-    return;
-  }
+  if (!hasGsap()) { el.textContent = `${target.toFixed(decimals)}${suffix}`; return; }
   const obj = { val: 0 };
   window.gsap.to(obj, {
-    val: target,
-    duration: 1.15,
-    ease: "power2.out",
-    onUpdate: () => {
-      el.textContent = `${obj.val.toFixed(decimals)}${suffix}`;
-    }
+    val: target, duration: 1.15, ease: "power2.out",
+    onUpdate: () => { el.textContent = `${obj.val.toFixed(decimals)}${suffix}`; }
   });
 }
 
 function fireConfetti() {
   if (typeof window.confetti !== 'function') return;
   window.confetti({
-    particleCount: 75,
-    spread: 68,
-    origin: { y: 0.62 },
+    particleCount: 75, spread: 68, origin: { y: 0.62 },
     colors: ['#1b4332', '#2d6a4f', '#52b788', '#e07a5f', '#f4a261']
   });
 }
@@ -111,7 +134,6 @@ function calculateEnergyProfile(p) {
 function getGoalRecommendation(height, weight, training) {
   const bmi = +(weight / Math.pow(height / 100, 2)).toFixed(1);
   const idealMid = +(21.5 * Math.pow(height / 100, 2)).toFixed(1);
-
   if (bmi < 18.8) {
     return {
       goal: 'bulk',
@@ -208,7 +230,6 @@ function buildMealsForProfile(p, calc) {
 function getScheduleForProfile(p) {
   const count = p.mealsCount || 5;
   const mode = p.scheduleType === 'shifts' ? (p.shift || 'mattina') : p.scheduleType;
-
   const base = {
     fixed: [
       { id: 'colazione', time: '07:30 • Mattina' },
@@ -261,6 +282,131 @@ const HABIT_ADVICE = {
   poche_proteine: '<strong>Proteine:</strong> inserisci una piccola fonte proteica in ogni pasto principale, anche quando mangi la pasta.'
 };
 
+// === DAILY LOGS & STREAK (IN-MEMORY CACHE) ===
+function normalizeLogData(raw) {
+  if (!raw) return { meals: {}, water: 0, energy: '' };
+  const meals = raw.meals ? { ...raw.meals } : {};
+  if (raw.done && !raw.meals) {
+    Object.keys(raw.done).forEach(k => {
+      if (raw.done[k]) meals[k] = { status: 'planned', note: '' };
+    });
+  }
+  return { meals, water: Number(raw.water) || 0, energy: raw.energy || '' };
+}
+
+function isLogActive(log) {
+  return Object.values(log.meals || {}).some(m => m && m.status) || (log.water || 0) > 0;
+}
+
+async function initStreakCache() {
+  if (!currentUser) return;
+  loggedDatesCache.clear();
+  const snap = await getDocs(collection(db, 'users', currentUser.uid, 'dailyLogs'));
+  snap.forEach(d => {
+    if (isLogActive(normalizeLogData(d.data()))) loggedDatesCache.add(d.id);
+  });
+  recalcStreakFromCache();
+}
+
+function recalcStreakFromCache() {
+  let streak = 0;
+  const cursor = new Date();
+  if (!loggedDatesCache.has(toDateKey(cursor))) {
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  while (loggedDatesCache.has(toDateKey(cursor))) {
+    streak++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  const badge = document.getElementById('streak-badge');
+  const prevText = badge.textContent;
+  badge.textContent = `🔥 ${streak}`;
+  if (prevText !== badge.textContent) popEl(badge);
+}
+
+async function loadLogForDate(dateKey, direction = 0) {
+  activeDateKey = dateKey;
+  const logSnap = await getDoc(doc(db, 'users', currentUser.uid, 'dailyLogs', dateKey));
+  activeLog = normalizeLogData(logSnap.exists() ? logSnap.data() : null);
+  renderDateBar(direction);
+  renderTrackers();
+  renderMeals(calculateEnergyProfile(userProfile), true, direction);
+}
+
+async function saveActiveLog() {
+  if (isLogActive(activeLog)) loggedDatesCache.add(activeDateKey);
+  else loggedDatesCache.delete(activeDateKey);
+  recalcStreakFromCache();
+  await setDoc(doc(db, 'users', currentUser.uid, 'dailyLogs', activeDateKey), activeLog, { merge: true });
+}
+
+function renderDateBar(direction = 0) {
+  const lbl = document.getElementById('date-label');
+  const todayBtn = document.getElementById('date-today-btn');
+  const nextBtn = document.getElementById('date-next');
+
+  const isToday = activeDateKey === todayKey;
+  nextBtn.disabled = isToday;
+  todayBtn.classList.toggle('hidden', isToday);
+
+  if (isToday) {
+    lbl.textContent = 'Oggi';
+  } else {
+    const [y, m, d] = activeDateKey.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    lbl.textContent = dt.toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' });
+  }
+  if (direction !== 0 && hasGsap()) {
+    window.gsap.fromTo(lbl, { opacity: 0, x: direction * 16 }, { opacity: 1, x: 0, duration: 0.25, ease: "power2.out" });
+  }
+}
+
+function renderTrackers() {
+  const w = activeLog.water || 0;
+  document.getElementById('water-count').textContent = `${w} / 8`;
+  animateBar('#water-bar', Math.min(100, (w / 8) * 100));
+  document.querySelectorAll('.energy-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.energy === activeLog.energy);
+  });
+}
+
+// === DATE & TRACKER EVENTS ===
+document.getElementById('date-prev').addEventListener('click', () => {
+  const [y, m, d] = activeDateKey.split('-').map(Number);
+  loadLogForDate(toDateKey(new Date(y, m - 1, d - 1)), -1);
+});
+
+document.getElementById('date-next').addEventListener('click', () => {
+  if (activeDateKey === todayKey) return;
+  const [y, m, d] = activeDateKey.split('-').map(Number);
+  loadLogForDate(toDateKey(new Date(y, m - 1, d + 1)), 1);
+});
+
+document.getElementById('date-today-btn').addEventListener('click', () => loadLogForDate(todayKey, 1));
+
+document.getElementById('water-plus').addEventListener('click', async e => {
+  activeLog.water = Math.min(16, (activeLog.water || 0) + 1);
+  popEl(e.currentTarget);
+  renderTrackers();
+  await saveActiveLog();
+});
+
+document.getElementById('water-minus').addEventListener('click', async e => {
+  activeLog.water = Math.max(0, (activeLog.water || 0) - 1);
+  popEl(e.currentTarget);
+  renderTrackers();
+  await saveActiveLog();
+});
+
+document.getElementById('energy-pills').addEventListener('click', async e => {
+  const btn = e.target.closest('.energy-btn');
+  if (!btn) return;
+  activeLog.energy = activeLog.energy === btn.dataset.energy ? '' : btn.dataset.energy;
+  popEl(btn);
+  renderTrackers();
+  await saveActiveLog();
+});
+
 // === AUTH HANDLERS ===
 document.getElementById('auth-toggle-btn').addEventListener('click', () => {
   isRegisterMode = !isRegisterMode;
@@ -303,12 +449,7 @@ function updateWizardUI(direction = 1) {
   const pct = wizardStep * 20;
   document.getElementById('wizard-step-label').textContent = `Step ${wizardStep} di 5`;
   document.getElementById('wizard-pct').textContent = `${pct}%`;
-
-  if (hasGsap()) {
-    window.gsap.to('#wizard-bar', { width: `${pct}%`, duration: 0.45, ease: "power2.out" });
-  } else {
-    document.getElementById('wizard-bar').style.width = `${pct}%`;
-  }
+  animateBar('#wizard-bar', pct);
 
   document.getElementById('wizard-title').textContent = WIZARD_META[wizardStep].title;
   document.getElementById('wizard-sub').textContent = WIZARD_META[wizardStep].sub;
@@ -338,15 +479,10 @@ function updateWizardUI(direction = 1) {
       tag.className = 'rec-tag';
       tag.textContent = 'Consigliato';
       recCard.appendChild(tag);
-      if (!document.querySelector('input[name="w-goal"]:checked')) {
-        recCard.querySelector('input').checked = true;
-      }
+      if (!document.querySelector('input[name="w-goal"]:checked')) recCard.querySelector('input').checked = true;
     }
-    if (!document.getElementById('w-target').value) {
-      document.getElementById('w-target').value = rec.target;
-    }
+    if (!document.getElementById('w-target').value) document.getElementById('w-target').value = rec.target;
   }
-
   animateWizardStep(activeStepEl, direction);
 }
 
@@ -357,7 +493,6 @@ document.getElementById('w-next').addEventListener('click', () => {
   }
   if (wizardStep < 5) { wizardStep++; updateWizardUI(1); }
 });
-
 document.getElementById('w-prev').addEventListener('click', () => {
   if (wizardStep > 1) { wizardStep--; updateWizardUI(-1); }
 });
@@ -370,9 +505,7 @@ document.getElementById('habits-chips').addEventListener('click', e => {
   else selectedHabits.add(h);
   btn.classList.toggle('active', selectedHabits.has(h));
   if (h === 'fastfood') document.getElementById('w-fastfood').checked = selectedHabits.has('fastfood');
-  if (hasGsap()) {
-    window.gsap.fromTo(btn, { scale: 0.92 }, { scale: 1, duration: 0.25, ease: "back.out(2)" });
-  }
+  popEl(btn);
 });
 
 document.getElementById('meals-count-seg').addEventListener('click', e => {
@@ -380,18 +513,14 @@ document.getElementById('meals-count-seg').addEventListener('click', e => {
   if (!btn) return;
   selectedMealsCount = Number(btn.dataset.meals);
   document.querySelectorAll('#meals-count-seg .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
-  if (hasGsap()) {
-    window.gsap.fromTo(btn, { scale: 0.94 }, { scale: 1, duration: 0.22, ease: "back.out(2)" });
-  }
+  popEl(btn);
 });
 
 document.getElementById('w-schedule').addEventListener('change', e => {
   const box = document.getElementById('custom-shifts-box');
   const show = e.target.value === 'shifts';
   box.classList.toggle('hidden', !show);
-  if (show && hasGsap()) {
-    window.gsap.fromTo(box, { opacity: 0, y: -8 }, { opacity: 1, y: 0, duration: 0.28, ease: "power2.out" });
-  }
+  if (show && hasGsap()) window.gsap.fromTo(box, { opacity: 0, y: -8 }, { opacity: 1, y: 0, duration: 0.28, ease: "power2.out" });
 });
 
 function openWizard(prefill) {
@@ -429,7 +558,6 @@ function openWizard(prefill) {
   updateWizardUI(1);
 }
 
-// === REVEAL ANIMATO AL SALVATAGGIO WIZARD ===
 document.getElementById('wizard-form').addEventListener('submit', async e => {
   e.preventDefault();
   const startWeight = parseFloat(document.getElementById('w-weight').value);
@@ -462,7 +590,6 @@ document.getElementById('wizard-form').addEventListener('submit', async e => {
     schemaVersion: 2
   };
 
-  // Mostra schermata di calcolo
   wizardScreen.classList.add('hidden');
   revealScreen.classList.remove('hidden');
   document.getElementById('reveal-loading').classList.remove('hidden');
@@ -476,10 +603,7 @@ document.getElementById('wizard-form').addEventListener('submit', async e => {
     const resEl = document.getElementById('reveal-result');
     resEl.classList.remove('hidden');
     document.getElementById('reveal-title').textContent = `Ottimo, ${userProfile.name}!`;
-
-    if (hasGsap()) {
-      window.gsap.fromTo(resEl, { opacity: 0, scale: 0.92 }, { opacity: 1, scale: 1, duration: 0.45, ease: "back.out(1.4)" });
-    }
+    if (hasGsap()) window.gsap.fromTo(resEl, { opacity: 0, scale: 0.92 }, { opacity: 1, scale: 1, duration: 0.45, ease: "back.out(1.4)" });
 
     animateCounter(document.getElementById('rev-kcal'), calc.targetKcal, 0, '');
     animateCounter(document.getElementById('rev-bmi'), calc.bmi, 1, '');
@@ -516,9 +640,7 @@ function switchView(view) {
     v.classList.toggle('active', isAct);
     if (isAct) activeView = v;
   });
-  if (hasGsap() && activeView) {
-    window.gsap.fromTo(activeView, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.25, ease: "power2.out" });
-  }
+  if (hasGsap() && activeView) window.gsap.fromTo(activeView, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.25, ease: "power2.out" });
   closeDrawer();
 }
 
@@ -540,20 +662,18 @@ onAuthStateChanged(auth, async user => {
     openWizard(snap.exists() ? snap.data() : null);
   } else {
     userProfile = snap.data();
-    const logSnap = await getDoc(doc(db, 'users', user.uid, 'dailyLogs', todayKey));
-    todayDone = logSnap.exists() ? (logSnap.data().done || {}) : {};
     wizardScreen.classList.add('hidden');
     revealScreen.classList.add('hidden');
     appShell.classList.remove('hidden');
-    renderAll();
+    await Promise.all([loadLogForDate(todayKey, 0), initStreakCache()]);
+    renderAll(false);
   }
 });
 
 async function saveProfile() { await setDoc(doc(db, 'users', currentUser.uid), userProfile, { merge: true }); }
-async function saveDailyLog() { await setDoc(doc(db, 'users', currentUser.uid, 'dailyLogs', todayKey), { done: todayDone }, { merge: true }); }
 
 // === RENDER ===
-function renderAll() {
+function renderAll(animateList = true) {
   const calc = calculateEnergyProfile(userProfile);
   document.getElementById('app-greeting').textContent = `Ciao, ${userProfile.name}`;
   document.getElementById('drawer-name').textContent = userProfile.name;
@@ -570,32 +690,48 @@ function renderAll() {
     document.getElementById('lbl-shift-s').textContent = userProfile.shiftLabels.sera;
   }
 
-  renderMeals(calc);
+  renderDateBar(0);
+  renderTrackers();
+  renderMeals(calc, animateList, 0);
   renderWeights();
   renderProfileStats(calc);
   renderRules();
 }
 
-function renderMeals(calc) {
+function renderMeals(calc, animate = false, direction = 0) {
   const meals = buildMealsForProfile(userProfile, calc);
   const schedule = getScheduleForProfile(userProfile);
   const container = document.getElementById('meals-container');
   container.innerHTML = '';
-  let doneCount = 0;
+
+  let loggedCount = 0;
+  let scoreSum = 0;
 
   schedule.forEach(item => {
     const meal = meals[item.id];
-    const isDone = !!todayDone[item.id];
-    if (isDone) doneCount++;
+    const logEntry = activeLog.meals[item.id] || { status: '', note: '' };
+    const st = logEntry.status;
+    if (st) loggedCount++;
+    if (st === 'planned') scoreSum += 1;
+    else if (st === 'variant') scoreSum += 0.5;
+
     let optIdx = (userProfile.selectedOpt && userProfile.selectedOpt[item.id]) || 0;
     if (optIdx >= meal.options.length) optIdx = 0;
 
     const card = document.createElement('div');
-    card.className = 'card meal-card' + (isDone ? ' done' : '');
+    card.className = 'card meal-card' + (st ? ` status-${st}` : '');
     const tabsHtml = meal.options.map((opt, idx) => `
       <button class="opt-btn ${opt.isMc ? 'mc-btn' : ''} ${idx === optIdx ? 'active' : ''}"
               data-meal="${item.id}" data-idx="${idx}">${opt.label}</button>
     `).join('');
+
+    const variantHtml = st === 'variant' ? `
+      <div class="variant-note-wrap">
+        <input type="text" class="variant-note-input" data-note-input="${item.id}"
+               placeholder="Cosa hai mangiato in alternativa?" value="${(logEntry.note || '').replace(/"/g, '&quot;')}" />
+        <span class="autosave-badge" data-save-badge="${item.id}">Salvato ✓</span>
+      </div>
+    ` : '';
 
     card.innerHTML = `
       <div class="meal-header">
@@ -604,19 +740,34 @@ function renderMeals(calc) {
           <div class="meal-title">${meal.title}</div>
           <div class="meal-kcal">${meal.kcal}</div>
         </div>
-        <button class="check-btn" data-check="${item.id}">✓</button>
       </div>
       <div class="option-tabs">${tabsHtml}</div>
       <div class="meal-body">${meal.options[optIdx].html}</div>
+      <div class="meal-status-bar">
+        <button class="status-btn ${st === 'planned' ? 'active-planned' : ''}" data-set-status="planned" data-meal-id="${item.id}">✅ Da piano</button>
+        <button class="status-btn ${st === 'variant' ? 'active-variant' : ''}" data-set-status="variant" data-meal-id="${item.id}">🔄 Variante</button>
+        <button class="status-btn ${st === 'skipped' ? 'active-skipped' : ''}" data-set-status="skipped" data-meal-id="${item.id}">⏭️ Saltato</button>
+      </div>
+      ${variantHtml}
     `;
     container.appendChild(card);
   });
 
-  document.getElementById('progress-text').textContent = `${doneCount} / ${schedule.length}`;
-  document.getElementById('progress-bar').style.width = `${schedule.length ? (doneCount / schedule.length) * 100 : 0}%`;
+  const adherencePct = schedule.length ? Math.round((scoreSum / schedule.length) * 100) : 0;
+  document.getElementById('progress-text').textContent = `${adherencePct}%`;
+  document.getElementById('adherence-detail').textContent = `${loggedCount} / ${schedule.length} pasti registrati`;
+  animateBar('#progress-bar', adherencePct);
+
+  if (loggedCount === schedule.length && adherencePct >= 80 && !celebratedDays.has(activeDateKey)) {
+    celebratedDays.add(activeDateKey);
+    fireConfetti();
+  }
+
   document.querySelectorAll('.shift-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.shift === (userProfile.shift || 'mattina'));
   });
+
+  if (animate) animateMealsList(direction);
 }
 
 function renderWeights() {
@@ -630,7 +781,7 @@ function renderWeights() {
   document.getElementById('target-weight-title').textContent = `Obiettivo (${target.toFixed(1).replace('.', ',')} kg)`;
   document.getElementById('current-weight-label').textContent = `${latest.toFixed(1).replace('.', ',')} kg`;
   const pct = target !== start ? Math.max(0, Math.min(100, ((latest - start) / (target - start)) * 100)) : 100;
-  document.getElementById('weight-bar').style.width = `${pct}%`;
+  animateBar('#weight-bar', pct);
 
   weights.forEach((w, i) => {
     const li = document.createElement('li');
@@ -679,23 +830,65 @@ function renderRules() {
   }
 }
 
+// === AUTOSAVE NOTE VARIANTE (DEBOUNCE + BLUR) ===
+async function persistVariantNote(id, value) {
+  if (!activeLog.meals[id] || activeLog.meals[id].status !== 'variant') return;
+  activeLog.meals[id].note = value.trim();
+  await saveActiveLog();
+  const badge = document.querySelector(`[data-save-badge="${id}"]`);
+  if (badge) {
+    badge.classList.add('visible');
+    setTimeout(() => badge.classList.remove('visible'), 1300);
+  }
+}
+
+document.addEventListener('input', e => {
+  const id = e.target.dataset.noteInput;
+  if (!id) return;
+  clearTimeout(noteTimers[id]);
+  noteTimers[id] = setTimeout(() => persistVariantNote(id, e.target.value), 600);
+});
+
+document.addEventListener('focusout', e => {
+  const id = e.target.dataset.noteInput;
+  if (!id) return;
+  clearTimeout(noteTimers[id]);
+  persistVariantNote(id, e.target.value);
+});
+
 // === GLOBAL CLICK EVENTS ===
 document.addEventListener('click', async e => {
   if (e.target.closest('.shift-btn')) {
     userProfile.shift = e.target.closest('.shift-btn').dataset.shift;
-    renderMeals(calculateEnergyProfile(userProfile));
+    renderMeals(calculateEnergyProfile(userProfile), true, 0);
     await saveProfile();
   }
-  if (e.target.dataset.check) {
-    const id = e.target.dataset.check;
-    todayDone[id] = !todayDone[id];
-    renderMeals(calculateEnergyProfile(userProfile));
-    await saveDailyLog();
+  if (e.target.dataset.setStatus) {
+    const id = e.target.dataset.mealId;
+    const newStatus = e.target.dataset.setStatus;
+    const prev = activeLog.meals[id] || { status: '', note: '' };
+    const toggledOff = prev.status === newStatus;
+    activeLog.meals[id] = toggledOff
+      ? { status: '', note: '' }
+      : { status: newStatus, note: newStatus === 'variant' ? prev.note : '' };
+
+    renderMeals(calculateEnergyProfile(userProfile), false);
+    const updatedBtn = document.querySelector(`[data-set-status="${newStatus}"][data-meal-id="${id}"]`);
+    if (!toggledOff) popEl(updatedBtn);
+
+    if (!toggledOff && newStatus === 'variant') {
+      const wrap = document.querySelector(`[data-note-input="${id}"]`)?.closest('.variant-note-wrap');
+      if (wrap && hasGsap()) {
+        window.gsap.fromTo(wrap, { opacity: 0, y: -6 }, { opacity: 1, y: 0, duration: 0.25, ease: "power2.out" });
+      }
+      document.querySelector(`[data-note-input="${id}"]`)?.focus();
+    }
+    await saveActiveLog();
   }
   if (e.target.dataset.meal) {
     userProfile.selectedOpt = userProfile.selectedOpt || {};
     userProfile.selectedOpt[e.target.dataset.meal] = Number(e.target.dataset.idx);
-    renderMeals(calculateEnergyProfile(userProfile));
+    renderMeals(calculateEnergyProfile(userProfile), false);
     await saveProfile();
   }
   if (e.target.dataset.delweight !== undefined) {
