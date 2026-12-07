@@ -247,7 +247,7 @@
       </div>
     </div>
     <div class="drawer-links">
-      <button class="drawer-item" data-drawer-view="oggi">🥗 Piano di Oggi</button>
+      <button class="drawer-item" data-drawer-view="oggi">🥗 Diario & Piano</button>
       <button class="drawer-item" data-drawer-view="peso">⚖️ Diario Peso</button>
       <button class="drawer-item" data-drawer-view="profilo">📊 Profilo Energetico</button>
       <button class="drawer-item" data-drawer-view="regole">💡 Strategie & Regole</button>
@@ -255,7 +255,7 @@
       <button class="drawer-item" id="drawer-recalc">⚙️ Ricalcola Piano / Wizard</button>
       <button class="drawer-item danger" id="drawer-logout">🚪 Esci dall'account</button>
     </div>
-    <div class="drawer-footer">La Mangiatoia • v0.2.1</div>
+    <div class="drawer-footer">La Mangiatoia • v0.3.1</div>
   </aside>
 
   <!-- 4. APP PRINCIPALE -->
@@ -269,7 +269,10 @@
             <div class="header-sub" id="header-sub">Piano giornaliero</div>
           </div>
         </div>
-        <span class="kcal-badge" id="header-kcal">-- kcal</span>
+        <div class="header-badges">
+          <span class="streak-badge" id="streak-badge" title="Giorni consecutivi">🔥 0</span>
+          <span class="kcal-badge" id="header-kcal">-- kcal</span>
+        </div>
       </div>
       <div class="shift-selector hidden" id="shift-selector">
         <button class="shift-btn active" data-shift="mattina">Mattina<span id="lbl-shift-m">9:00 – 17:30</span></button>
@@ -279,15 +282,55 @@
     </header>
 
     <main>
-      <!-- OGGI -->
+      <!-- OGGI / DIARIO -->
       <section id="view-oggi" class="view active">
+        <!-- Selettore Data -->
+        <div class="date-bar">
+          <button class="date-nav-btn" id="date-prev" aria-label="Giorno precedente">◀</button>
+          <div class="date-center">
+            <span id="date-label">Oggi</span>
+            <button class="today-pill hidden" id="date-today-btn">Torna a oggi</button>
+          </div>
+          <button class="date-nav-btn" id="date-next" aria-label="Giorno successivo">▶</button>
+        </div>
+
+        <!-- Barra Aderenza Pesata -->
         <div class="card">
           <div class="progress-head">
-            <span>Pasti completati oggi</span>
-            <span id="progress-text">0 / 5</span>
+            <span>Aderenza reale</span>
+            <span id="progress-text">0%</span>
           </div>
           <div class="bar-bg"><div class="bar-fill" id="progress-bar" style="width:0%"></div></div>
+          <div class="adherence-meta" id="adherence-detail">0 / 5 pasti registrati</div>
         </div>
+
+        <!-- Tracker Rapidi: Acqua & Energia -->
+        <div class="card tracker-card">
+          <div class="tracker-row">
+            <div class="tracker-info" style="flex:1;">
+              <div class="tracker-title">💧 Idratazione <span class="water-num" id="water-count">0 / 8</span></div>
+              <div class="water-bar-bg"><div class="water-bar-fill" id="water-bar" style="width:0%"></div></div>
+            </div>
+            <div class="water-controls">
+              <button class="round-btn" id="water-minus" aria-label="Rimuovi bicchiere">−</button>
+              <button class="round-btn primary" id="water-plus" aria-label="Aggiungi bicchiere">+</button>
+            </div>
+          </div>
+          <hr class="tracker-sep" />
+          <div class="tracker-row">
+            <div class="tracker-info">
+              <div class="tracker-title">⚡ Energia / Fame</div>
+              <div class="tracker-sub">Come ti senti oggi?</div>
+            </div>
+            <div class="energy-pills" id="energy-pills">
+              <button class="energy-btn" data-energy="low" title="Bassa">🪫</button>
+              <button class="energy-btn" data-energy="mid" title="Nella norma">😐</button>
+              <button class="energy-btn" data-energy="high" title="Alta">🔋</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Lista Pasti -->
         <div id="meals-container"></div>
       </section>
 
