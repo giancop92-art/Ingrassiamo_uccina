@@ -1,5 +1,5 @@
 const CACHE_NAME = 'dieta-pwa-cache';
-const ASSETS = ['./', './index.html', './manifest.json'];
+const ASSETS = ['./', './index.html', './style.css', './app.js', './manifest.json'];
 
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -18,12 +18,9 @@ self.addEventListener('activate', event => {
 });
 
 self.addEventListener('fetch', event => {
-  // Ignora le chiamate esterne (es. Firebase / Google Auth)
   if (event.request.method !== 'GET' || !event.request.url.startsWith(self.location.origin)) {
     return;
   }
-
-  // Strategia Network-First: prova sempre la rete, poi aggiorna la cache; se offline usa la cache
   event.respondWith(
     fetch(event.request)
       .then(networkResponse => {
