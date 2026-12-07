@@ -587,7 +587,6 @@ async function loadUserAndBootstrap() {
 
   let data = snap.data();
 
-  // Migrazione atomica lazy da schemaVersion < 3
   if ((data.schemaVersion || 2) < 3) {
     data = await migrateUserToV3(userRef, data);
   }
@@ -595,7 +594,6 @@ async function loadUserAndBootstrap() {
   userProfile = data;
   document.getElementById("drawer-user-name").textContent = userProfile.name || "Utente";
 
-  // Carica piano attivo
   if (userProfile.activePlanId) {
     const planSnap = await getDoc(doc(db, "users", currentUser.uid, "plans", userProfile.activePlanId));
     if (planSnap.exists()) {
@@ -603,7 +601,6 @@ async function loadUserAndBootstrap() {
     }
   }
 
-  // Carica storico pesate, streak e ultimo check-in
   await Promise.all([
     loadWeightsFromSubcollection(),
     initStreakCache(),
@@ -624,7 +621,6 @@ async function migrateUserToV3(userRef, legacyData) {
   const todayKey = getTodayKey();
   const cycle = buildDefaultCycle(todayKey);
 
-  // 1. Migra array weights nella subcollection weights/{YYYY-MM-DD}
   const dedupWeights = new Map();
   if (Array.isArray(legacyData.weights)) {
     legacyData.weights.forEach((w) => {
@@ -652,7 +648,6 @@ async function migrateUserToV3(userRef, legacyData) {
     latestWeight = dedupWeights.get(latestWeightDate);
   }
 
-  // 2. Crea documento iniziale nella subcollection plans/{planId}
   const energy = calculateEnergyProfile(legacyData);
   const initialPlanRef = doc(collection(db, "users", currentUser.uid, "plans"));
   const planPayload = {
@@ -671,7 +666,6 @@ async function migrateUserToV3(userRef, legacyData) {
   };
   batch.set(initialPlanRef, planPayload);
 
-  // 3. Aggiorna users/{uid} a schemaVersion: 3
   const statsBlock = {
     currentStreak: 0,
     lastActiveDate: "",
@@ -796,7 +790,6 @@ document.querySelectorAll(".step-adj-btn").forEach((btn) => {
   });
 });
 
-// Radio cards selection styling
 document.querySelectorAll(".radio-cards").forEach((group) => {
   group.addEventListener("change", (e) => {
     if (e.target.type !== "radio") return;
@@ -1009,7 +1002,6 @@ async function completeWizardAndSave() {
     schemaVersion: 3
   };
 
-  // Crea nuovo piano append-only (kcalAdjustment azzerato su ricalcolo wizard)
   activePlan = null;
   const energy = calculateEnergyProfile(draftProfile);
 
@@ -1031,7 +1023,6 @@ async function completeWizardAndSave() {
   };
   batch.set(newPlanRef, planPayload);
 
-  // Registra pesata iniziale del wizard nella subcollection weights
   const weightDocRef = doc(db, "users", currentUser.uid, "weights", todayKey);
   batch.set(weightDocRef, {
     date: todayKey,
@@ -1460,7 +1451,6 @@ async function renderCalendarView() {
   document.getElementById("cycle-range-title").textContent = `${formatReadableDate(cycle.startDate)} → ${formatReadableDate(cycle.endDate)}`;
   document.getElementById("cycle-week-badge").textContent = `Settimana ${currentWeek}/4`;
 
-  // Carica log del ciclo
   const logsMap = new Map();
   const snap = await getDocs(collection(db, "users", currentUser.uid, "dailyLogs"));
   snap.forEach((d) => logsMap.set(d.id, d.data()));
@@ -1721,7 +1711,6 @@ async function evaluateWeeklyCheckin() {
   const todayKey = getTodayKey();
   const cutoff14 = shiftDateKey(todayKey, -14);
 
-  // Calcola media aderenza ultimi 14 giorni
   const logsSnap = await getDocs(collection(db, "users", currentUser.uid, "dailyLogs"));
   let sumAdh = 0;
   let countDays = 0;
@@ -1736,7 +1725,6 @@ async function evaluateWeeklyCheckin() {
   });
   const avgAdherence = countDays > 0 ? Math.round(sumAdh / countDays) : 0;
 
-  // Finestra peso 14 giorni
   const recentWeights = weightsList.filter((w) => w.date >= cutoff14).sort((a, b) => a.date.localeCompare(b.date));
   const weightEndKg = weightsList.length > 0 ? weightsList[0].valueKg : Number(userProfile.startWeight);
   const weightStartKg = recentWeights.length >= 2 ? recentWeights[0].valueKg : Number(userProfile.startWeight);
