@@ -311,7 +311,7 @@ function getCycleWeekIndex(cycle, targetKey = getTodayKey()) {
 
 // ================= ORARI & PASTI DINAMICI =================
 const DEFAULT_SCHEDULES = {
-  fixed: {
+  standard: {
     colazione: "07:30",
     spuntino1: "10:30",
     pranzo: "13:00",
@@ -359,7 +359,7 @@ function resolveEffectiveDayType(profile, dayLog) {
   if (dayLog && dayLog.dayType) return dayLog.dayType;
   if (profile.scheduleType === "shifts") return profile.shift || "mattina";
   if (profile.scheduleType === "smart") return "smart";
-  return "fixed";
+  return "standard";
 }
 
 function getMealTime(mealId, profile, dayLog) {
@@ -370,7 +370,7 @@ function getMealTime(mealId, profile, dayLog) {
     return profile.customMealTimes[mealId];
   }
   const dayType = resolveEffectiveDayType(profile, dayLog);
-  const map = DEFAULT_SCHEDULES[dayType] || DEFAULT_SCHEDULES.fixed;
+  const map = DEFAULT_SCHEDULES[dayType] || DEFAULT_SCHEDULES.standard;
   return map[mealId] || "12:00";
 }
 
@@ -1195,8 +1195,8 @@ function getAvailableDayTypes() {
       { id: "rest", label: "🛋️ Riposo / Festivo" }
     ];
   }
-  return [
-    { id: "fixed", label: "🏢 Standard" },
+return [
+    { id: "standard", label: "🏢 Standard" },
     { id: "smart", label: "🏠 Smart" },
     { id: "rest", label: "🛋️ Riposo / Festivo" }
   ];
@@ -1273,7 +1273,7 @@ function renderMealsAndTrackers(dateKey, slideDir = 0) {
       </div>
 
       <div class="variant-box ${logEntry.status === "variant" ? "" : "hidden"}">
-        <input type="text" class="input variant-input" maxlength="160" placeholder="Cosa hai mangiato al posto del piano?" value="${(logEntry.note || "").replace(/"/g, """)}" />
+        <input type="text" class="input variant-input" maxlength="160" placeholder="Cosa hai mangiato al posto del piano?" />
         <div class="variant-status-row">
           <span class="variant-saved-tag">${navigator.onLine ? "Salvato ✓" : "Salvato offline ☁️"}</span>
         </div>
@@ -1333,6 +1333,7 @@ function renderMealsAndTrackers(dateKey, slideDir = 0) {
 
     // Nota variante con debounce + feedback offline/online
     const varInput = card.querySelector(".variant-input");
+    varInput.value = logEntry.note || "";
     const statusTag = card.querySelector(".variant-saved-tag");
     varInput.addEventListener("input", () => {
       statusTag.textContent = "Salvataggio...";
